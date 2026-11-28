@@ -6,9 +6,10 @@
     {
       "id": "p1",
       "name": "Tok Jhal Chocolate (150 pcs)",
-      "price": 120,
+      "price": 150,
       "stock": 5,
       "category": "Chocolate",
+      "costPrice": 120,
       "icon": "🍫",
       "image": "assets/images/p1.jpg",
       "description": "Quantity: 150. pcs / Sale Price:  ₹1"
