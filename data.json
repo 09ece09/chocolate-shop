@@ -70,6 +70,7 @@
       "price": 120,
       "stock": 8,
       "category": "Chocolate",
+      "mrp": 150,
       "packQuantity": 30,
       "unitPrice": 5,
       "image": "assets/images/p10.jpg"
