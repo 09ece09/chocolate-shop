@@ -10,7 +10,7 @@
   };
 
   var SEED = [
-    { id: "p1", name: "Tok Jhal Chocolate (150 pcs)", price: 120, stock: 5, category: "Jars", icon: "🍫", image: "assets/images/p1.jpg", description: "Spiced chocolate bites, packed 150 pieces to a jar." },
+    { id: "p1", name: "Tok Jhal Chocolate (150 pcs)", costPrice: 120, mrp: 150, price: 120, packQuantity: 150, unitPrice: 1, stock: 5, category: "Jars", icon: "🍫", image: "assets/images/p1.jpg", description: "Spiced chocolate bites." },
     { id: "p2", name: "Pate Labu Chocolate (175 pcs)", price: 120, stock: 1, category: "Jars", icon: "🍫", image: "assets/images/p2.jpg", description: "Pumpkin-kissed chocolate, 175 pieces per jar." },
     { id: "p3", name: "Doi Motka Chocolate (150 pcs)", price: 120, stock: 1, category: "Jars", icon: "🍬", image: "assets/images/p3.jpg", description: "Creamy yogurt-style chocolate, 150 pieces in a jar." },
     { id: "p4", name: "Frutle Jelly Chocolate (150 pcs)", price: 120, stock: 5, category: "Jelly", icon: "🌰", image: "assets/images/p4.jpg", description: "Fruit jelly centers wrapped in chocolate, 150 pieces." },
@@ -108,6 +108,18 @@
 
   function normalizeProduct(product, idx) {
     var item = product && typeof product === "object" ? product : {};
+    var hasCostPrice = item.costPrice !== undefined && item.costPrice !== null && item.costPrice !== "" &&
+      isFinite(Number(item.costPrice)) && Number(item.costPrice) >= 0;
+    var hasMrp = item.mrp !== undefined && item.mrp !== null && item.mrp !== "" &&
+      isFinite(Number(item.mrp)) && Number(item.mrp) >= 0;
+    var hasPackQuantity = item.packQuantity !== undefined && item.packQuantity !== null && item.packQuantity !== "" &&
+      isFinite(Number(item.packQuantity)) && Number(item.packQuantity) >= 1 && Math.floor(Number(item.packQuantity)) === Number(item.packQuantity);
+    var hasUnitPrice = item.unitPrice !== undefined && item.unitPrice !== null && item.unitPrice !== "" &&
+      isFinite(Number(item.unitPrice)) && Number(item.unitPrice) >= 0;
+    var description = String(item.description || "").trim();
+    var legacyPackDetails = !hasPackQuantity && !hasUnitPrice
+      ? description.match(/^(?:Quantity|Question)\s*[:\-]\s*(\d+)\.?\s*(?:pcs?\.?|p\.?)\s*\/\s*Sale\s+Price\s*[:\-]\s*\D*(\d+(?:\.\d+)?)\s*\/?-?$/i)
+      : null;
     var hasNumericStock = typeof item.stock === "number" && isFinite(item.stock);
     var parsedStock = hasNumericStock
       ? Math.max(0, Math.floor(item.stock))
@@ -117,12 +129,16 @@
     return {
       id: String(item.id || ("p" + (idx + 1))),
       name: String(item.name || "Untitled sweet").trim(),
+      costPrice: hasCostPrice ? Number(item.costPrice) : null,
+      mrp: hasMrp ? Number(item.mrp) : null,
       price: Math.max(0, Number(item.price) || 0),
+      packQuantity: hasPackQuantity ? Number(item.packQuantity) : (legacyPackDetails ? Number(legacyPackDetails[1]) : null),
+      unitPrice: hasUnitPrice ? Number(item.unitPrice) : (legacyPackDetails ? Number(legacyPackDetails[2]) : null),
       stock: parsedStock,
       category: String(item.category || "Chocolate").trim() || "Chocolate",
       icon: String(item.icon || "").trim(),
       image: String(item.image || "").trim(),
-      description: String(item.description || "").trim()
+      description: legacyPackDetails ? "" : description
     };
   }
 
@@ -244,6 +260,10 @@
           stock: norm.stock,
           category: norm.category
         };
+        if (norm.costPrice !== null) out.costPrice = norm.costPrice;
+        if (norm.mrp !== null) out.mrp = norm.mrp;
+        if (norm.packQuantity !== null) out.packQuantity = norm.packQuantity;
+        if (norm.unitPrice !== null) out.unitPrice = norm.unitPrice;
         if (norm.icon) out.icon = norm.icon;
         if (norm.image) out.image = norm.image;
         if (norm.description) out.description = norm.description;

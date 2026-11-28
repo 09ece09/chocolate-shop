@@ -18,7 +18,7 @@
 
   function stockLabel(stock) {
     if (stock <= 0) return "Out of stock";
-    return "In stock: " + stock;
+    return "In Stock: " + stock;
   }
 
   function categoryLabel(name) {
@@ -63,6 +63,16 @@
 
   function card(product, index) {
     var stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+    var sellingPrice = Math.max(0, Number(product.price) || 0);
+    var hasMrp = product.mrp !== null && product.mrp !== undefined &&
+      product.mrp !== "" && isFinite(Number(product.mrp)) && Number(product.mrp) >= 0;
+    var mrp = hasMrp ? Number(product.mrp) : null;
+    var savings = hasMrp ? Math.max(0, mrp - sellingPrice) : 0;
+    var savingsPercent = mrp > 0 ? Math.round(savings / mrp * 100) : 0;
+    var hasPackQuantity = product.packQuantity !== null && product.packQuantity !== undefined &&
+      isFinite(Number(product.packQuantity)) && Number(product.packQuantity) >= 1;
+    var hasUnitPrice = product.unitPrice !== null && product.unitPrice !== undefined &&
+      product.unitPrice !== "" && isFinite(Number(product.unitPrice)) && Number(product.unitPrice) >= 0;
     var qty = MH.qtyOf(product.id);
     var src = MH.safeSrc(product.image);
     var fallbackLabel = product.icon || "MH";
@@ -81,11 +91,27 @@
         '<button type="button" class="card-admin-btn danger" data-admin-act="del" data-id="' + MH.esc(product.id) + '">Delete</button>' +
         "</div>"
       : "";
+    var priceDetails = '<div class="price-breakdown">' +
+      '<div class="price-row selling"><strong>' + MH.esc(MH.money(sellingPrice)) + '</strong><span>Selling Price</span></div>' +
+      (hasMrp && mrp > sellingPrice
+        ? '<div class="price-comparison"><span class="mrp-price">MRP <s>' + MH.esc(MH.money(mrp)) + "</s></span>" +
+          '<span class="savings-badge">Save ' + MH.esc(MH.money(savings)) + ' <small>' + savingsPercent + '% off</small></span>' +
+          "</div>"
+        : "") +
+      "</div>";
+    var packDetails = hasPackQuantity || hasUnitPrice
+      ? '<div class="pack-details">' +
+        (hasPackQuantity ? '<p>Quantity: <strong>' + Math.floor(Number(product.packQuantity)) + " pieces</strong></p>" : "") +
+        (hasUnitPrice ? '<p>Selling Price per piece: <strong>' + MH.esc(MH.money(Number(product.unitPrice))) + "</strong></p>" : "") +
+        "</div>"
+      : "";
     return '<article class="card" style="animation-delay:' + Math.min(index, 8) * 40 + 'ms">' +
       '<div class="card-media">' + media + '<span class="pill">' + MH.esc(categoryLabel(product.category || "Sweet")) + "</span></div>" +
       '<div class="card-body"><h3>' + MH.esc(product.name) + "</h3>" +
+      packDetails +
       (product.description ? '<p class="desc">' + MH.esc(product.description) + "</p>" : "") +
-      '<div class="meta"><span class="price">' + MH.esc(MH.money(product.price)) + '</span><span class="' + stockClass(stock) + '">' + stockLabel(stock) + "</span></div>" +
+      priceDetails +
+      '<div class="meta"><span class="' + stockClass(stock) + '">' + stockLabel(stock) + "</span></div>" +
       '<button type="button" class="btn" data-act="add" data-id="' + MH.esc(product.id) + '"' + (stock <= 0 || qty >= stock ? " disabled" : "") + ">Add to Cart</button>" +
       controls + adminControls + "</div></article>";
   }

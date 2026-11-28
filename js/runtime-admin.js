@@ -290,14 +290,28 @@
       '    <h2>' + (product ? "Edit product" : "Add product") + '</h2>' +
       '    <img class="preview" id="rt-prod-preview" alt=""' + (safe ? ' src="' + MH.esc(safe) + '"' : " hidden") + '>' +
       '    <label class="field"><span>Product name</span><input id="rt-prod-name" required value="' + MH.esc(product ? product.name : "") + '"></label>' +
+      '    <section class="pricing-editor" aria-label="Product pricing">' +
+      '      <div class="pricing-editor-heading"><strong>Product pricing</strong><small>Set the MRP and customer price.</small></div>' +
+      '      <div class="pricing-fields">' +
+      '        <label class="field"><span>MRP / List Price (₹)</span><input id="rt-prod-mrp" type="number" min="0" step="0.01" placeholder="Optional" value="' + MH.esc(product && product.mrp != null ? product.mrp : "") + '"></label>' +
+      '        <label class="field"><span>Selling Price (₹)</span><input id="rt-prod-price" type="number" min="0" step="0.01" required value="' + MH.esc(product ? product.price : "") + '"></label>' +
+      '        <label class="field pricing-cost-field"><span>Cost Price (₹, optional)</span><input id="rt-prod-cost-price" type="number" min="0" step="0.01" placeholder="Store record only" value="' + MH.esc(product && product.costPrice != null ? product.costPrice : "") + '"></label>' +
+      '      </div>' +
+      '      <p class="pricing-hint">Discount is calculated from MRP and selling price. Cost price is kept for store records.</p>' +
+      '    </section>' +
+      '    <section class="pricing-editor pack-details-editor" aria-label="Pack details">' +
+      '      <div class="pricing-editor-heading"><strong>Pack details</strong><small>Shown below the product name.</small></div>' +
+      '      <div class="pricing-fields">' +
+      '        <label class="field"><span>Quantity (pieces)</span><input id="rt-prod-pack-quantity" type="number" min="1" step="1" placeholder="e.g. 150" value="' + MH.esc(product && product.packQuantity != null ? product.packQuantity : "") + '"></label>' +
+      '        <label class="field"><span>Selling Price per piece (₹)</span><input id="rt-prod-unit-price" type="number" min="0" step="0.01" placeholder="e.g. 1" value="' + MH.esc(product && product.unitPrice != null ? product.unitPrice : "") + '"></label>' +
+      '      </div>' +
+      '      <p class="pricing-hint">Enter both values, or leave both blank.</p>' +
+      '    </section>' +
       '    <div class="split">' +
-      '      <label class="field"><span>Price</span><input id="rt-prod-price" type="number" min="0" step="0.01" required value="' + MH.esc(product ? product.price : "") + '"></label>' +
       '      <label class="field"><span>Stock</span><input id="rt-prod-stock" type="number" min="0" step="1" required value="' + MH.esc(product ? product.stock : "20") + '"></label>' +
-      '    </div>' +
-      '    <div class="split">' +
       '      <label class="field"><span>Category</span><input id="rt-prod-cat" list="rt-cat-list" required value="' + MH.esc(product ? product.category : "Chocolate") + '"></label>' +
-      '      <label class="field"><span>Emoji icon (optional)</span><input id="rt-prod-icon" maxlength="4" placeholder="🍫" value="' + MH.esc(product ? (product.icon || "") : "🍫") + '"></label>' +
       '    </div>' +
+      '    <label class="field"><span>Emoji icon (optional)</span><input id="rt-prod-icon" maxlength="4" placeholder="🍫" value="' + MH.esc(product ? (product.icon || "") : "🍫") + '"></label>' +
       '    <datalist id="rt-cat-list">' + categoriesDatalist() + '</datalist>' +
       '    <label class="field"><span>Image URL</span><input id="rt-prod-img" placeholder="assets/images/p1.jpg or https://..." value="' + MH.esc(img.indexOf("data:") === 0 ? "" : img) + '"></label>' +
       '    <div class="split">' +
@@ -408,6 +422,14 @@
     event.preventDefault();
     var err = document.getElementById("rt-prod-err");
     var name = document.getElementById("rt-prod-name").value.trim();
+    var mrpValue = document.getElementById("rt-prod-mrp").value.trim();
+    var mrp = mrpValue === "" ? null : Number(mrpValue);
+    var costPriceValue = document.getElementById("rt-prod-cost-price").value.trim();
+    var costPrice = costPriceValue === "" ? null : Number(costPriceValue);
+    var packQuantityValue = document.getElementById("rt-prod-pack-quantity").value.trim();
+    var packQuantity = packQuantityValue === "" ? null : Number(packQuantityValue);
+    var unitPriceValue = document.getElementById("rt-prod-unit-price").value.trim();
+    var unitPrice = unitPriceValue === "" ? null : Number(unitPriceValue);
     var price = Number(document.getElementById("rt-prod-price").value);
     var stock = Math.floor(Number(document.getElementById("rt-prod-stock").value));
     var category = document.getElementById("rt-prod-cat").value.trim() || "Chocolate";
@@ -416,6 +438,11 @@
     var imageUrl = document.getElementById("rt-prod-img").value.trim();
 
     if (!name) { err.textContent = "Enter a product name."; return; }
+    if (mrpValue !== "" && (!isFinite(mrp) || mrp < 0)) { err.textContent = "Enter a valid MRP or leave it blank."; return; }
+    if (costPriceValue !== "" && (!isFinite(costPrice) || costPrice < 0)) { err.textContent = "Enter a valid cost price or leave it blank."; return; }
+    if ((packQuantityValue === "") !== (unitPriceValue === "")) { err.textContent = "Enter both pack quantity and per-piece price, or leave both blank."; return; }
+    if (packQuantityValue !== "" && (!isFinite(packQuantity) || packQuantity < 1 || Math.floor(packQuantity) !== packQuantity)) { err.textContent = "Enter a whole pack quantity of at least one piece."; return; }
+    if (unitPriceValue !== "" && (!isFinite(unitPrice) || unitPrice < 0)) { err.textContent = "Enter a valid per-piece selling price."; return; }
     if (!isFinite(price) || price < 0) { err.textContent = "Enter a valid price."; return; }
     if (!isFinite(stock) || stock < 0) { err.textContent = "Enter a stock quantity of zero or more."; return; }
 
@@ -439,7 +466,11 @@
     var nextItem = {
       id: existing ? existing.id : ("p" + Date.now()),
       name: name,
+      mrp: mrp,
+      costPrice: costPrice,
       price: price,
+      packQuantity: packQuantity,
+      unitPrice: unitPrice,
       stock: stock,
       category: category,
       icon: icon,

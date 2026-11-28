@@ -69,11 +69,27 @@
       <h2 id="editor-title">Add product</h2>
       <img class="preview" id="prod-preview" alt="" hidden>
       <label class="field"><span>Product name</span><input id="prod-name" required></label>
+      <section class="pricing-editor" aria-label="Product pricing">
+        <div class="pricing-editor-heading"><strong>Product pricing</strong><small>Set the MRP and customer price.</small></div>
+        <div class="pricing-fields">
+          <label class="field"><span>MRP / List Price (₹)</span><input id="prod-mrp" type="number" min="0" step="0.01" placeholder="Optional"></label>
+          <label class="field"><span>Selling Price (₹)</span><input id="prod-price" type="number" min="0" step="0.01" required></label>
+          <label class="field pricing-cost-field"><span>Cost Price (₹, optional)</span><input id="prod-cost-price" type="number" min="0" step="0.01" placeholder="Store record only"></label>
+        </div>
+        <p class="pricing-hint">Discount is calculated from MRP and selling price. Cost price is kept for store records.</p>
+      </section>
+      <section class="pricing-editor pack-details-editor" aria-label="Pack details">
+        <div class="pricing-editor-heading"><strong>Pack details</strong><small>Shown below the product name.</small></div>
+        <div class="pricing-fields">
+          <label class="field"><span>Quantity (pieces)</span><input id="prod-pack-quantity" type="number" min="1" step="1" placeholder="e.g. 150"></label>
+          <label class="field"><span>Selling Price per piece (₹)</span><input id="prod-unit-price" type="number" min="0" step="0.01" placeholder="e.g. 1"></label>
+        </div>
+        <p class="pricing-hint">Enter both values, or leave both blank.</p>
+      </section>
       <div class="split">
-        <label class="field"><span>Price</span><input id="prod-price" type="number" min="0" step="0.01" required></label>
         <label class="field"><span>Stock</span><input id="prod-stock" type="number" min="0" step="1" required></label>
+        <label class="field"><span>Category</span><input id="prod-category" list="category-list" required></label>
       </div>
-      <label class="field"><span>Category</span><input id="prod-category" list="category-list" required></label>
       <datalist id="category-list"></datalist>
       <label class="field"><span>Image URL</span><input id="prod-image" placeholder="https:// or assets/images/p1.jpg"></label>
       <label class="field"><span>Upload product image</span><input id="prod-file" type="file" accept="image/*"></label>

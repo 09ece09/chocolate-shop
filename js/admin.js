@@ -62,8 +62,13 @@
         ? '<img class="thumb" src="' + MH.esc(src) + '" alt="">'
         : '<div class="thumb ph">MH</div>';
       var stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+      var prices = "Selling " + MH.money(product.price);
+      if (product.mrp !== null && product.mrp !== undefined) prices += " · MRP " + MH.money(product.mrp);
+      if (product.costPrice !== null && product.costPrice !== undefined) prices += " · Cost " + MH.money(product.costPrice);
+      if (product.packQuantity !== null && product.packQuantity !== undefined) prices += " · " + product.packQuantity + " pcs";
+      if (product.unitPrice !== null && product.unitPrice !== undefined) prices += " · " + MH.money(product.unitPrice) + "/piece";
       return '<article class="product-row">' + thumb + "<div><h3>" + MH.esc(product.name) + "</h3><p>" +
-        MH.esc(MH.money(product.price)) + " · " + MH.esc(product.category || "Uncategorised") + " · Stock " + stock +
+        MH.esc(prices) + " · " + MH.esc(product.category || "Uncategorised") + " · Stock " + stock +
         '</p><div class="row-actions"><button type="button" data-edit="' + MH.esc(product.id) + '">Edit</button><button type="button" class="quiet" data-delete="' + MH.esc(product.id) + '">Delete</button></div></div></article>';
     }).join("");
     document.getElementById("product-list").innerHTML = rows || '<p class="empty">No products yet.</p>';
@@ -102,7 +107,11 @@
     form.reset();
     document.getElementById("editor-title").textContent = product ? "Edit product" : "Add product";
     document.getElementById("prod-name").value = product ? product.name : "";
+    document.getElementById("prod-mrp").value = product && product.mrp != null ? product.mrp : "";
+    document.getElementById("prod-cost-price").value = product && product.costPrice != null ? product.costPrice : "";
     document.getElementById("prod-price").value = product ? product.price : "";
+    document.getElementById("prod-pack-quantity").value = product && product.packQuantity != null ? product.packQuantity : "";
+    document.getElementById("prod-unit-price").value = product && product.unitPrice != null ? product.unitPrice : "";
     document.getElementById("prod-stock").value = product ? product.stock : "";
     document.getElementById("prod-category").value = product ? (product.category || "") : "";
     document.getElementById("prod-description").value = product ? (product.description || "") : "";
@@ -153,12 +162,25 @@
     event.preventDefault();
     var error = document.getElementById("editor-error");
     var name = document.getElementById("prod-name").value.trim();
+    var mrpValue = document.getElementById("prod-mrp").value.trim();
+    var mrp = mrpValue === "" ? null : Number(mrpValue);
+    var costPriceValue = document.getElementById("prod-cost-price").value.trim();
+    var costPrice = costPriceValue === "" ? null : Number(costPriceValue);
+    var packQuantityValue = document.getElementById("prod-pack-quantity").value.trim();
+    var packQuantity = packQuantityValue === "" ? null : Number(packQuantityValue);
+    var unitPriceValue = document.getElementById("prod-unit-price").value.trim();
+    var unitPrice = unitPriceValue === "" ? null : Number(unitPriceValue);
     var price = Number(document.getElementById("prod-price").value);
     var stock = Math.floor(Number(document.getElementById("prod-stock").value));
     var category = document.getElementById("prod-category").value.trim();
     var description = document.getElementById("prod-description").value.trim();
     var imageUrl = document.getElementById("prod-image").value.trim();
     if (!name) { error.textContent = "Enter a product name."; return; }
+    if (mrpValue !== "" && (!isFinite(mrp) || mrp < 0)) { error.textContent = "Enter a valid MRP or leave it blank."; return; }
+    if (costPriceValue !== "" && (!isFinite(costPrice) || costPrice < 0)) { error.textContent = "Enter a valid cost price or leave it blank."; return; }
+    if ((packQuantityValue === "") !== (unitPriceValue === "")) { error.textContent = "Enter both pack quantity and per-piece price, or leave both blank."; return; }
+    if (packQuantityValue !== "" && (!isFinite(packQuantity) || packQuantity < 1 || Math.floor(packQuantity) !== packQuantity)) { error.textContent = "Enter a whole pack quantity of at least one piece."; return; }
+    if (unitPriceValue !== "" && (!isFinite(unitPrice) || unitPrice < 0)) { error.textContent = "Enter a valid per-piece selling price."; return; }
     if (!isFinite(price) || price < 0) { error.textContent = "Enter a valid price."; return; }
     if (!isFinite(stock) || stock < 0) { error.textContent = "Enter a stock quantity of zero or more."; return; }
     if (!category) { error.textContent = "Enter a category."; return; }
@@ -173,7 +195,11 @@
     var next = {
       id: existing ? existing.id : "p" + Date.now(),
       name: name,
+      mrp: mrp,
+      costPrice: costPrice,
       price: price,
+      packQuantity: packQuantity,
+      unitPrice: unitPrice,
       stock: stock,
       category: category,
       image: image,
