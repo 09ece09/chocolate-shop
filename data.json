@@ -117,6 +117,7 @@
       "price": 70,
       "stock": 20,
       "category": "Chocolate",
+      "mrp": 100,
       "packQuantity": 100,
       "unitPrice": 1,
       "icon": "🍫",
