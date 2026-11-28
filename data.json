@@ -232,6 +232,7 @@
       "price": 45,
       "stock": 10,
       "category": "Combo",
+      "mrp": 60,
       "packQuantity": 60,
       "unitPrice": 1,
       "icon": "🍫",
