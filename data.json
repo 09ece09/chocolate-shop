@@ -90,6 +90,7 @@
       "price": 50,
       "stock": 15,
       "category": "Candy",
+      "mrp": 80,
       "packQuantity": 80,
       "unitPrice": 1,
       "icon": "🍫",
