@@ -54,7 +54,8 @@
   function renderCategories() {
     var cats = categories();
     if (cats.indexOf(category) === -1) category = "All";
-    document.getElementById("cats").innerHTML = cats.map(function (name) {
+    document.querySelector(".header-categories > [data-cat='All']").setAttribute("aria-pressed", category === "All" ? "true" : "false");
+    document.getElementById("cats").innerHTML = cats.slice(1).map(function (name) {
       var pressed = name === category ? "true" : "false";
       return '<button type="button" class="chip" data-cat="' + MH.esc(name) + '" aria-pressed="' + pressed + '">' + MH.esc(categoryLabel(name)) + "</button>";
     }).join("");

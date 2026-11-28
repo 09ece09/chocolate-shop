@@ -2253,6 +2253,7 @@ button, input, textarea { font: inherit; color: inherit; }
   gap: 9px;
   min-width: 0;
 }
+.header-categories > .chip { flex: 0 0 auto; }
 .header-categories-label {
   flex: 0 0 auto;
   color: rgba(248,241,231,0.55);

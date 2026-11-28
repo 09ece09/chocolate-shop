@@ -62,9 +62,10 @@
       <button type="button" class="search-clear" id="search-clear" aria-label="Clear search" hidden>×</button>
     </form>
 
-    <div class="header-categories">
+    <div class="header-categories" role="toolbar" aria-label="Browse product categories">
       <span class="header-categories-label">Shop by</span>
-      <div class="cats" id="cats" role="toolbar" aria-label="Browse product categories"></div>
+      <button type="button" class="chip" data-cat="All" aria-pressed="true">All Products</button>
+      <div class="cats" id="cats"></div>
     </div>
 
     <div class="header-actions">
