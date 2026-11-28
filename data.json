@@ -201,6 +201,7 @@
       "price": 170,
       "stock": 20,
       "category": "Lollypop",
+      "mrp": 240,
       "packQuantity": 48,
       "unitPrice": 5,
       "icon": "🍫",
