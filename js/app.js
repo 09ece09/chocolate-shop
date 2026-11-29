@@ -9,6 +9,22 @@
   var orderShared = false;
   var orderPdfUrl = "";
   var orderPdfError = "";
+  var quickViewOpen = false;
+  var quickViewProductId = "";
+  var quickViewLastFocus = null;
+  var quickViewCloseTimer = 0;
+  var quickImagePointers = {};
+  var quickImageZoom = 1;
+  var quickImageX = 0;
+  var quickImageY = 0;
+  var quickImagePinchStart = 0;
+  var quickImagePinchZoom = 1;
+  var quickImageDragStart = null;
+  var quickImageMoved = false;
+  var quickImageSuppressClick = false;
+  var quickViewScrollY = 0;
+  var quickViewBodyStyles = null;
+  var quickViewScrollLocked = false;
 
   function stockClass(stock) {
     if (stock <= 0) return "stock out";
@@ -77,8 +93,8 @@
     var src = MH.safeSrc(product.image);
     var fallbackLabel = product.icon || "MH";
     var media = src
-      ? '<img src="' + MH.esc(src) + '" alt="' + MH.esc(product.name) + '" data-fallback="' + MH.esc(fallbackLabel) + '" loading="lazy" decoding="async">'
-      : '<div class="ph" role="img" aria-label="Product image">' + MH.esc(fallbackLabel) + "</div>";
+      ? '<button type="button" class="product-image-trigger" data-quick-view="' + MH.esc(product.id) + '" aria-haspopup="dialog" aria-controls="quick-view-root" aria-label="View details for ' + MH.esc(product.name) + '"><img src="' + MH.esc(src) + '" alt="' + MH.esc(product.name) + '" data-fallback="' + MH.esc(fallbackLabel) + '" loading="lazy" decoding="async"></button>'
+      : '<button type="button" class="product-image-trigger" data-quick-view="' + MH.esc(product.id) + '" aria-haspopup="dialog" aria-controls="quick-view-root" aria-label="View details for ' + MH.esc(product.name) + '"><span class="ph" role="img" aria-label="Product image">' + MH.esc(fallbackLabel) + "</span></button>";
     var controls = qty > 0
       ? '<div class="qty"><div class="stepper"><button type="button" data-act="dec" data-id="' + MH.esc(product.id) + '" aria-label="Decrease quantity">−</button><b>' + qty + '</b><button type="button" data-act="inc" data-id="' + MH.esc(product.id) + '" aria-label="Increase quantity"' + (qty >= stock ? " disabled" : "") + '>+</button></div><button type="button" class="linkish" data-act="remove" data-id="' + MH.esc(product.id) + '">Remove</button></div>'
       : "";
@@ -114,6 +130,233 @@
       '<div class="meta"><span class="' + stockClass(stock) + '">' + stockLabel(stock) + "</span></div>" +
       '<button type="button" class="btn" data-act="add" data-id="' + MH.esc(product.id) + '"' + (stock <= 0 || qty >= stock ? " disabled" : "") + ">Add to Cart</button>" +
       controls + adminControls + "</div></article>";
+  }
+
+  function quickViewImages(product) {
+    var sources = [];
+    if (product && Array.isArray(product.images)) {
+      product.images.forEach(function (image) {
+        var src = MH.safeSrc(typeof image === "string" ? image : image && (image.src || image.url));
+        if (src && sources.indexOf(src) === -1) sources.push(src);
+      });
+    }
+    var primary = MH.safeSrc(product && product.image);
+    if (primary && sources.indexOf(primary) === -1) sources.unshift(primary);
+    return sources;
+  }
+
+  function renderQuickView(productId, trigger) {
+    var product = MH.products().filter(function (item) { return item.id === productId; })[0];
+    if (!product) return;
+    window.clearTimeout(quickViewCloseTimer);
+    quickViewOpen = true;
+    quickViewProductId = productId;
+    quickViewLastFocus = trigger || document.activeElement;
+    quickImagePointers = {};
+    quickImageMoved = false;
+    quickImageSuppressClick = false;
+    setQuickImageZoom(1, 0, 0);
+
+    var stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+    var price = Math.max(0, Number(product.price) || 0);
+    var hasMrp = product.mrp !== null && product.mrp !== undefined &&
+      product.mrp !== "" && isFinite(Number(product.mrp)) && Number(product.mrp) >= 0;
+    var mrp = hasMrp ? Number(product.mrp) : null;
+    var savings = hasMrp ? Math.max(0, mrp - price) : 0;
+    var savingsPercent = mrp > 0 ? Math.round(savings / mrp * 100) : 0;
+    var hasQuantity = product.packQuantity !== null && product.packQuantity !== undefined &&
+      isFinite(Number(product.packQuantity)) && Number(product.packQuantity) >= 1;
+    var hasUnitPrice = product.unitPrice !== null && product.unitPrice !== undefined &&
+      product.unitPrice !== "" && isFinite(Number(product.unitPrice)) && Number(product.unitPrice) >= 0;
+    var packetDetails = String(product.description || "").match(/Quantity:\s*(\d+)\s+packets?\s*\/\s*Selling Price per packet:\s*₹?\s*(\d+(?:\.\d+)?)/i);
+    var images = quickViewImages(product);
+    var fallback = product.icon || "MH";
+    var mainImage = images.length
+      ? '<img class="quick-view-image" id="quick-view-image" src="' + MH.esc(images[0]) + '" alt="' + MH.esc(product.name) + '" draggable="false">'
+      : '<span class="quick-view-image-fallback" role="img" aria-label="Product image">' + MH.esc(fallback) + "</span>";
+    var thumbnails = images.length > 1
+      ? '<div class="quick-view-thumbnails" role="group" aria-label="More product images">' + images.map(function (src, index) {
+        return '<button type="button" class="quick-view-thumbnail' + (index === 0 ? " is-active" : "") + '" data-quick-image="' + index + '" aria-label="Show product image ' + (index + 1) + '" aria-pressed="' + (index === 0 ? "true" : "false") + '"><img src="' + MH.esc(src) + '" alt="" loading="lazy" decoding="async"></button>';
+      }).join("") + "</div>"
+      : "";
+    var root = document.getElementById("quick-view-root");
+    root.innerHTML = '<div class="modal quick-view-overlay" id="quick-view-modal">' +
+      '<section class="quick-view-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-view-title" tabindex="-1">' +
+      '<button type="button" class="quick-view-close" data-quick-close aria-label="Close product details">×</button>' +
+      '<div class="quick-view-gallery"><div class="quick-view-image-stage' + (images.length ? " is-loading" : "") + '" id="quick-view-image-stage">' +
+      '<button type="button" class="quick-view-image-trigger" id="quick-view-zoom" aria-label="Zoom product image" aria-pressed="false"' + (images.length ? "" : " disabled") + ">" +
+      mainImage + '</button></div><p class="quick-view-image-hint">Tap image to view larger</p>' + thumbnails + "</div>" +
+      '<div class="quick-view-details"><span class="quick-view-category">' + MH.esc(categoryLabel(product.category || "Sweet")) + "</span>" +
+      '<h2 id="quick-view-title">' + MH.esc(product.name) + "</h2>" +
+      '<dl class="quick-view-specs">' +
+      '<div><dt>Quantity</dt><dd>' + (hasQuantity ? Math.floor(Number(product.packQuantity)) + " pieces" : (packetDetails ? packetDetails[1] + " packets" : "Not provided")) + "</dd></div>" +
+      '<div><dt>' + (packetDetails && !hasUnitPrice ? "Selling price per packet" : "Selling price per piece") + "</dt><dd>" + (hasUnitPrice ? MH.esc(MH.money(Number(product.unitPrice))) : (packetDetails ? MH.esc(MH.money(Number(packetDetails[2]))) : "Not provided")) + "</dd></div>" +
+      '<div><dt>Total selling price</dt><dd>' + MH.esc(MH.money(price)) + "</dd></div>" +
+      '<div><dt>MRP</dt><dd>' + (hasMrp ? (mrp > price ? '<s>' + MH.esc(MH.money(mrp)) + "</s>" : MH.esc(MH.money(mrp))) : "Not provided") + "</dd></div>" +
+      '<div><dt>You save</dt><dd>' + (hasMrp ? '<span class="quick-view-saving">' + MH.esc(MH.money(savings)) + " (" + savingsPercent + "% off)</span>" : "Not provided") + "</dd></div>" +
+      "</dl>" +
+      '<p class="quick-view-stock ' + stockClass(stock) + '" id="quick-view-stock">' + stockLabel(stock) + "</p>" +
+      (product.description ? '<p class="quick-view-description">' + MH.esc(product.description) + "</p>" : "") +
+      '<button type="button" class="btn quick-view-add" id="quick-view-add" data-act="add" data-id="' + MH.esc(product.id) + '"' +
+      (stock <= 0 || MH.qtyOf(product.id) >= stock ? " disabled" : "") + ">Add to Cart</button></div></section></div>";
+    root.hidden = false;
+    if (!quickViewScrollLocked) {
+      quickViewScrollY = window.scrollY || window.pageYOffset || 0;
+      quickViewBodyStyles = {
+        position: document.body.style.position,
+        top: document.body.style.top,
+        width: document.body.style.width,
+        overflow: document.body.style.overflow
+      };
+      document.body.classList.add("lock");
+      document.body.style.position = "fixed";
+      document.body.style.top = "-" + quickViewScrollY + "px";
+      document.body.style.width = "100%";
+      document.body.style.overflow = "hidden";
+      quickViewScrollLocked = true;
+    }
+
+    var image = document.getElementById("quick-view-image");
+    if (image) {
+      image.addEventListener("load", function () {
+        image.classList.add("is-loaded");
+        var imageStage = document.getElementById("quick-view-image-stage");
+        if (imageStage) imageStage.classList.remove("is-loading");
+      });
+      if (image.complete && image.naturalWidth) {
+        image.classList.add("is-loaded");
+        var loadedStage = document.getElementById("quick-view-image-stage");
+        if (loadedStage) loadedStage.classList.remove("is-loading");
+      }
+    }
+    var stage = document.getElementById("quick-view-image-stage");
+    if (stage) {
+      stage.addEventListener("pointerdown", onQuickImagePointerDown);
+      stage.addEventListener("pointermove", onQuickImagePointerMove);
+      stage.addEventListener("pointerup", onQuickImagePointerEnd);
+      stage.addEventListener("pointercancel", onQuickImagePointerEnd);
+    }
+    window.requestAnimationFrame(function () {
+      var close = root.querySelector("[data-quick-close]");
+      if (close && quickViewOpen) close.focus();
+    });
+  }
+
+  function setQuickImageZoom(scale, x, y) {
+    quickImageZoom = Math.max(1, Math.min(4, scale));
+    quickImageX = quickImageZoom === 1 ? 0 : (x || 0);
+    quickImageY = quickImageZoom === 1 ? 0 : (y || 0);
+    var stage = document.getElementById("quick-view-image-stage");
+    if (stage && quickImageZoom > 1) {
+      var maxX = stage.clientWidth * (quickImageZoom - 1) / 2;
+      var maxY = stage.clientHeight * (quickImageZoom - 1) / 2;
+      quickImageX = Math.max(-maxX, Math.min(maxX, quickImageX));
+      quickImageY = Math.max(-maxY, Math.min(maxY, quickImageY));
+    }
+    var image = document.getElementById("quick-view-image");
+    if (image) image.style.transform = "translate(" + quickImageX + "px, " + quickImageY + "px) scale(" + quickImageZoom + ")";
+    var control = document.getElementById("quick-view-zoom");
+    if (control) {
+      control.setAttribute("aria-pressed", quickImageZoom > 1 ? "true" : "false");
+      control.setAttribute("aria-label", quickImageZoom > 1 ? "Zoom out product image" : "Zoom product image");
+    }
+  }
+
+  function onQuickImagePointerDown(event) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    quickImagePointers[event.pointerId] = { x: event.clientX, y: event.clientY };
+    if (event.target.setPointerCapture) event.target.setPointerCapture(event.pointerId);
+    if (Object.keys(quickImagePointers).length === 2) {
+      var points = Object.keys(quickImagePointers).map(function (id) { return quickImagePointers[id]; });
+      quickImagePinchStart = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      quickImagePinchZoom = quickImageZoom;
+      quickImageDragStart = null;
+    } else {
+      quickImageDragStart = { x: event.clientX, y: event.clientY, offsetX: quickImageX, offsetY: quickImageY };
+    }
+    quickImageMoved = false;
+  }
+
+  function onQuickImagePointerMove(event) {
+    if (!quickImagePointers[event.pointerId]) return;
+    quickImagePointers[event.pointerId] = { x: event.clientX, y: event.clientY };
+    var ids = Object.keys(quickImagePointers);
+    if (ids.length > 1 && quickImagePinchStart) {
+      var points = ids.map(function (id) { return quickImagePointers[id]; });
+      var distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      setQuickImageZoom(quickImagePinchZoom * distance / quickImagePinchStart, quickImageX, quickImageY);
+      quickImageMoved = true;
+    } else if (quickImageZoom > 1 && quickImageDragStart) {
+      var dx = event.clientX - quickImageDragStart.x;
+      var dy = event.clientY - quickImageDragStart.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) quickImageMoved = true;
+      setQuickImageZoom(quickImageZoom, quickImageDragStart.offsetX + dx, quickImageDragStart.offsetY + dy);
+    }
+  }
+
+  function onQuickImagePointerEnd(event) {
+    delete quickImagePointers[event.pointerId];
+    quickImagePinchStart = 0;
+    var remaining = Object.keys(quickImagePointers);
+    quickImageDragStart = remaining.length && quickImageZoom > 1
+      ? { x: quickImagePointers[remaining[0]].x, y: quickImagePointers[remaining[0]].y, offsetX: quickImageX, offsetY: quickImageY }
+      : null;
+    if (!remaining.length && quickImageMoved) {
+      quickImageSuppressClick = true;
+      window.setTimeout(function () { quickImageSuppressClick = false; }, 0);
+    }
+  }
+
+  function updateQuickViewAvailability() {
+    if (!quickViewOpen) return;
+    var product = MH.products().filter(function (item) { return item.id === quickViewProductId; })[0];
+    if (!product) { closeQuickView(); return; }
+    var stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+    var stockNode = document.getElementById("quick-view-stock");
+    var addButton = document.getElementById("quick-view-add");
+    if (stockNode) {
+      stockNode.className = "quick-view-stock " + stockClass(stock);
+      stockNode.textContent = stockLabel(stock);
+    }
+    if (addButton) addButton.disabled = stock <= 0 || MH.qtyOf(product.id) >= stock;
+  }
+
+  function closeQuickView() {
+    if (!quickViewOpen) return;
+    quickViewOpen = false;
+    var root = document.getElementById("quick-view-root");
+    var modal = document.getElementById("quick-view-modal");
+    if (modal) modal.classList.add("is-closing");
+    window.clearTimeout(quickViewCloseTimer);
+    quickViewCloseTimer = window.setTimeout(function () {
+      root.hidden = true;
+      root.innerHTML = "";
+      if (quickViewScrollLocked) {
+        document.body.style.position = quickViewBodyStyles.position;
+        document.body.style.top = quickViewBodyStyles.top;
+        document.body.style.width = quickViewBodyStyles.width;
+        document.body.style.overflow = quickViewBodyStyles.overflow;
+        document.body.classList.remove("lock");
+        quickViewScrollLocked = false;
+      }
+      var focusTarget = quickViewLastFocus;
+      if (!focusTarget || !focusTarget.isConnected) {
+        var triggers = document.querySelectorAll("[data-quick-view]");
+        for (var i = 0; i < triggers.length; i++) {
+          if (triggers[i].dataset.quickView === quickViewProductId) { focusTarget = triggers[i]; break; }
+        }
+      }
+      if (focusTarget && focusTarget.isConnected && typeof focusTarget.focus === "function") focusTarget.focus({ preventScroll: true });
+      else {
+        var catalogHeading = document.querySelector("#catalog h2");
+        if (catalogHeading) { catalogHeading.setAttribute("tabindex", "-1"); catalogHeading.focus({ preventScroll: true }); }
+      }
+      var scrollBehavior = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = "auto";
+      window.scrollTo(0, quickViewScrollY);
+      window.requestAnimationFrame(function () { document.documentElement.style.scrollBehavior = scrollBehavior; });
+      quickViewLastFocus = null;
+    }, 190);
   }
 
   function renderGrid() {
@@ -886,6 +1129,46 @@
   }
 
   function onClick(event) {
+    var quickClose = event.target.closest("[data-quick-close]");
+    if (quickClose) { closeQuickView(); return; }
+    if (event.target.id === "quick-view-modal") { closeQuickView(); return; }
+    var quickImageButton = event.target.closest("#quick-view-zoom");
+    if (quickImageButton) {
+      if (quickImageSuppressClick) { quickImageSuppressClick = false; return; }
+      setQuickImageZoom(quickImageZoom > 1 ? 1 : 2.4, 0, 0);
+      return;
+    }
+    var quickThumbnail = event.target.closest("[data-quick-image]");
+    if (quickThumbnail && quickViewOpen) {
+      var index = Number(quickThumbnail.dataset.quickImage);
+      var activeProduct = MH.products().filter(function (item) { return item.id === quickViewProductId; })[0];
+      var sources = quickViewImages(activeProduct);
+      if (isFinite(index) && sources[index]) {
+        var image = document.getElementById("quick-view-image");
+        var stage = document.getElementById("quick-view-image-stage");
+        if (image && image.src !== new URL(sources[index], document.baseURI).href) {
+          image.classList.remove("is-loaded");
+          image.src = sources[index];
+          if (stage) stage.classList.add("is-loading");
+          image.addEventListener("load", function () {
+            image.classList.add("is-loaded");
+            if (stage) stage.classList.remove("is-loading");
+          }, { once: true });
+        }
+        document.querySelectorAll(".quick-view-thumbnail").forEach(function (thumbnail) {
+          var selected = Number(thumbnail.dataset.quickImage) === index;
+          thumbnail.classList.toggle("is-active", selected);
+          thumbnail.setAttribute("aria-pressed", selected ? "true" : "false");
+        });
+        setQuickImageZoom(1, 0, 0);
+      }
+      return;
+    }
+    var quickTrigger = event.target.closest("[data-quick-view]");
+    if (quickTrigger) {
+      renderQuickView(quickTrigger.dataset.quickView, quickTrigger);
+      return;
+    }
     var button = event.target.closest("[data-act], [data-cat]");
     if (!button) {
       if (event.target.id === "order-modal") closeOrder();
@@ -970,6 +1253,7 @@
   function refreshAll() {
     renderChrome();
     renderGrid();
+    updateQuickViewAvailability();
     if (orderOpen) renderSummary();
   }
 
@@ -993,11 +1277,45 @@
       MH.saveCustomer(readCustomerFromForm());
     });
     document.addEventListener("keydown", function (event) {
+      if (quickViewOpen && event.key === "Escape") {
+        closeQuickView();
+        return;
+      }
+      if (quickViewOpen && event.key === "Tab") {
+        var dialog = document.querySelector("#quick-view-modal .quick-view-dialog");
+        var focusable = dialog ? Array.prototype.slice.call(dialog.querySelectorAll("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")).filter(function (node) {
+          return !node.hidden && node.getClientRects().length;
+        }) : [];
+        if (!focusable.length) {
+          event.preventDefault();
+          if (dialog) dialog.focus();
+        } else if (!dialog.contains(document.activeElement)) {
+          event.preventDefault();
+          focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+        } else if (event.shiftKey && document.activeElement === focusable[0]) {
+          event.preventDefault();
+          focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+          event.preventDefault();
+          focusable[0].focus();
+        }
+      }
       if (event.key === "Escape" && orderOpen) closeOrder();
     });
     document.addEventListener("error", function (event) {
       var image = event.target;
       if (!image || image.tagName !== "IMG") return;
+      if (image.closest(".quick-view-image-stage")) {
+        var stage = image.closest(".quick-view-image-stage");
+        stage.classList.remove("is-loading");
+        var zoomButton = document.getElementById("quick-view-zoom");
+        if (zoomButton) zoomButton.disabled = true;
+        var placeholder = document.createElement("span");
+        placeholder.className = "quick-view-image-fallback";
+        placeholder.textContent = "Product image unavailable";
+        image.replaceWith(placeholder);
+        return;
+      }
       if (image.classList.contains("cart-thumb")) {
         var fallback = document.createElement("span");
         fallback.className = "cart-thumb cart-thumb-fallback";

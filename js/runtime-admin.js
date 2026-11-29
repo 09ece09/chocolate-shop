@@ -475,6 +475,7 @@
       category: category,
       icon: icon,
       image: image,
+      images: existing && Array.isArray(existing.images) ? existing.images : [],
       description: description
     };
 

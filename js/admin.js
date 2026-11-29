@@ -203,6 +203,7 @@
       stock: stock,
       category: category,
       image: image,
+      images: existing && Array.isArray(existing.images) ? existing.images : [],
       description: description
     };
     if (existing) {

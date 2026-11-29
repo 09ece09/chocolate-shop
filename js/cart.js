@@ -120,6 +120,9 @@
     var legacyPackDetails = !hasPackQuantity && !hasUnitPrice
       ? description.match(/^(?:Quantity|Question)\s*[:\-]\s*(\d+)\.?\s*(?:pcs?\.?|p\.?)\s*\/\s*Sale\s+Price\s*[:\-]\s*\D*(\d+(?:\.\d+)?)\s*\/?-?$/i)
       : null;
+    var images = Array.isArray(item.images) ? item.images.map(function (image) {
+      return safeSrc(typeof image === "string" ? image : image && (image.src || image.url));
+    }).filter(Boolean) : [];
     var hasNumericStock = typeof item.stock === "number" && isFinite(item.stock);
     var parsedStock = hasNumericStock
       ? Math.max(0, Math.floor(item.stock))
@@ -138,6 +141,7 @@
       category: String(item.category || "Chocolate").trim() || "Chocolate",
       icon: String(item.icon || "").trim(),
       image: String(item.image || "").trim(),
+      images: images,
       description: legacyPackDetails ? "" : description
     };
   }
@@ -266,6 +270,7 @@
         if (norm.unitPrice !== null) out.unitPrice = norm.unitPrice;
         if (norm.icon) out.icon = norm.icon;
         if (norm.image) out.image = norm.image;
+        if (norm.images.length) out.images = norm.images;
         if (norm.description) out.description = norm.description;
         return out;
       })
