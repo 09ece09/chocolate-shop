@@ -825,7 +825,7 @@
     var addressFields = addressFieldsFromCustomer(person, savedAddress);
 
     root.hidden = false;
-    root.innerHTML = '<div class="modal" id="order-modal"><form class="sheet order-sheet" id="order-form">' +
+    root.innerHTML = '<div class="modal" id="order-modal"><form class="sheet order-sheet" id="order-form" novalidate>' +
       '<button type="button" class="close order-close" data-act="close" aria-label="Close order and return to shop">×<span>Close</span></button>' +
       '<p class="eyebrow order-eyebrow"><span class="eyebrow-dot"></span> WHOLESALE CHECKOUT</p>' +
       '<h2 id="checkout-step-title">Your order</h2><p class="sheet-lead" id="checkout-step-lead">Review your items before adding delivery details.</p>' +
@@ -839,8 +839,8 @@
           '<label class="field"><span>Shop Name <b>*</b></span><input id="cust-store-name" name="shopName" autocomplete="organization" required placeholder="ABC Sweets & Snacks" value="' + MH.esc(person.shopName || "") + '"></label>' +
           '<label class="field"><span>Customer Name <b>*</b></span><input id="cust-name" name="name" autocomplete="name" required placeholder="Your full name" value="' + MH.esc(person.name || "") + '"></label>' +
           '<label class="field"><span>Mobile Number <b>*</b></span>' +
-            '<input id="cust-phone" name="phone" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel" required placeholder="10-digit mobile number" value="' + MH.esc(String(person.phone || "").replace(/\D/g, "").slice(0, 10)) + '">' +
-            '<span class="field-hint" id="phone-hint">Enter your 10-digit mobile number</span></label>' +
+            '<input id="cust-phone" name="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" autocomplete="tel-national" aria-describedby="phone-hint" required placeholder="10-digit mobile number" value="' + MH.esc(normalizeIndianMobile(person.phone)) + '">' +
+            '<span class="field-hint phone-field-hint" id="phone-hint" role="status" aria-live="polite" aria-atomic="true">Enter your 10-digit Indian mobile number</span></label>' +
         '</div>' +
       '</section>' +
       '<section class="delivery-card location-options-card" aria-labelledby="delivery-location-title">' +
@@ -923,16 +923,28 @@
 
     var phoneInput = document.getElementById("cust-phone");
     if (phoneInput) {
+      updatePhoneFeedback(phoneInput, false);
       phoneInput.addEventListener("input", function() {
-        var digits = this.value.replace(/\D/g, "").slice(0, 10);
+        var digits = normalizeIndianMobile(this.value);
         this.value = digits;
-        var hint = document.getElementById("phone-hint");
-        if (hint) {
-          if (digits.length === 0) hint.textContent = "Enter your 10-digit mobile number";
-          else if (digits.length < 10) hint.textContent = digits.length + "/10 digits entered";
-          else hint.textContent = "Mobile number looks good";
-        }
+        updatePhoneFeedback(this, true);
         MH.saveCustomer(readCustomerFromForm());
+      });
+      phoneInput.addEventListener("paste", function(event) {
+        var clipboard = event.clipboardData || window.clipboardData;
+        if (!clipboard) return;
+        event.preventDefault();
+        var start = this.selectionStart == null ? this.value.length : this.selectionStart;
+        var end = this.selectionEnd == null ? start : this.selectionEnd;
+        var pasted = normalizeIndianMobile(clipboard.getData("text"));
+        this.value = normalizeIndianMobile(this.value.slice(0, start) + pasted + this.value.slice(end));
+        var cursor = Math.min(start + pasted.length, this.value.length);
+        this.setSelectionRange(cursor, cursor);
+        updatePhoneFeedback(this, true);
+        MH.saveCustomer(readCustomerFromForm());
+      });
+      phoneInput.addEventListener("blur", function() {
+        updatePhoneFeedback(this, true);
       });
     }
 
@@ -1039,6 +1051,44 @@
     if (orderOpen) renderSummary();
   }
 
+  function normalizeIndianMobile(value) {
+    return indianMobileDigits(value).slice(0, 10);
+  }
+
+  function indianMobileDigits(value) {
+    var digits = String(value || "").replace(/[^0-9]/g, "");
+    if (digits.length === 12 && digits.slice(0, 2) === "91") digits = digits.slice(2);
+    return digits;
+  }
+
+  function validateIndianMobile(value) {
+    var digits = indianMobileDigits(value);
+    if (!digits) return { valid: false, message: "Please enter your mobile number" };
+    if (digits.length !== 10) return { valid: false, message: "Mobile number must contain 10 digits" };
+    if (!/^[6-9][0-9]{9}$/.test(digits)) return { valid: false, message: "Please enter a valid Indian mobile number" };
+    return { valid: true, message: "✓ Mobile number looks good" };
+  }
+
+  function updatePhoneFeedback(input, showEmptyMessage) {
+    if (!input) return validateIndianMobile("");
+    var result = validateIndianMobile(input.value);
+    var isEmpty = !normalizeIndianMobile(input.value);
+    var showError = !result.valid && (!isEmpty || showEmptyMessage);
+    var hint = document.getElementById("phone-hint");
+    if (hint) {
+      hint.textContent = isEmpty && !showEmptyMessage
+        ? "Enter your 10-digit Indian mobile number"
+        : result.message;
+      hint.classList.toggle("is-valid", result.valid);
+      hint.classList.toggle("is-invalid", showError);
+    }
+    input.classList.toggle("phone-valid", result.valid);
+    input.classList.toggle("phone-invalid", showError);
+    if (result.valid || showError) input.setAttribute("aria-invalid", result.valid ? "false" : "true");
+    else input.removeAttribute("aria-invalid");
+    return result;
+  }
+
   function readCustomerFromForm() {
     var mapLink = (document.getElementById("cust-map-link") || {}).value || "";
     var addressFields = {
@@ -1049,7 +1099,7 @@
     };
     return {
       name: (document.getElementById("cust-name") || {}).value || "",
-      phone: ((document.getElementById("cust-phone") || {}).value || "").replace(/\D/g, "").slice(0, 10),
+      phone: normalizeIndianMobile((document.getElementById("cust-phone") || {}).value),
       address: composeDeliveryAddress(addressFields),
       addressMode: mapLink ? "map" : "manual",
       mapLink: mapLink,
@@ -1079,9 +1129,20 @@
   function sendOrder(event) {
     event.preventDefault();
     var error = document.getElementById("order-error");
+    var phoneInput = document.getElementById("cust-phone");
+    var phoneValidation = updatePhoneFeedback(phoneInput, true);
+    if (!phoneValidation.valid) {
+      error.textContent = phoneValidation.message;
+      if (phoneInput) {
+        phoneInput.value = normalizeIndianMobile(phoneInput.value);
+        phoneInput.focus();
+        phoneInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+    if (phoneInput) phoneInput.value = normalizeIndianMobile(phoneInput.value);
     var person = readCustomerFromForm();
     MH.saveCustomer(person);
-    var phoneDigits = person.phone.replace(/\D/g, "");
     var addressOk = !!safeMapLink(person.mapLink) || !!person.address.trim();
     if (!person.shopName.trim()) {
       error.textContent = "Please enter your shop name.";
@@ -1089,10 +1150,6 @@
     }
     if (!person.name.trim()) {
       error.textContent = "Please enter the customer's name.";
-      return;
-    }
-    if (phoneDigits.length !== 10) {
-      error.textContent = "Mobile number must be exactly 10 digits.";
       return;
     }
     if (!addressOk) {

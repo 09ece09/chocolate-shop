@@ -1622,6 +1622,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .delivery-card .field > span:first-child b { color: #a63d22; }
 .delivery-card .field input, .delivery-card .field textarea { border-radius: 12px; font-size: 16px; }
 .delivery-card .field textarea { min-height: 132px; line-height: 1.55; resize: vertical; }
+.delivery-card .field input.phone-invalid,
+.delivery-card .field input.phone-invalid:focus {
+  border-color: #b42318;
+  box-shadow: 0 0 0 3px rgba(180,35,24,0.12);
+}
+.delivery-card .field input.phone-valid,
+.delivery-card .field input.phone-valid:focus {
+  border-color: #15803d;
+  box-shadow: 0 0 0 3px rgba(21,128,61,0.12);
+}
+.phone-field-hint {
+  min-height: 1.2em;
+  color: var(--muted);
+  font-size: 0.78rem !important;
+  letter-spacing: 0 !important;
+  line-height: 1.35;
+  text-transform: none !important;
+}
+.phone-field-hint.is-invalid { color: var(--danger) !important; }
+.phone-field-hint.is-valid { color: var(--success) !important; }
 .address-entry-panel {
   padding: 15px;
   border: 1px solid rgba(201,162,39,0.2);
