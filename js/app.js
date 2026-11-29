@@ -168,6 +168,7 @@
       isFinite(Number(product.packQuantity)) && Number(product.packQuantity) >= 1;
     var hasUnitPrice = product.unitPrice !== null && product.unitPrice !== undefined &&
       product.unitPrice !== "" && isFinite(Number(product.unitPrice)) && Number(product.unitPrice) >= 0;
+    var cartQuantity = MH.qtyOf(product.id);
     var packetDetails = String(product.description || "").match(/Quantity:\s*(\d+)\s+packets?\s*\/\s*Selling Price per packet:\s*₹?\s*(\d+(?:\.\d+)?)/i);
     var images = quickViewImages(product);
     var fallback = product.icon || "MH";
@@ -197,6 +198,11 @@
       "</dl>" +
       '<p class="quick-view-stock ' + stockClass(stock) + '" id="quick-view-stock">' + stockLabel(stock) + "</p>" +
       (product.description ? '<p class="quick-view-description">' + MH.esc(product.description) + "</p>" : "") +
+      '<div class="quick-view-cart-quantity" id="quick-view-cart-quantity" role="group" aria-label="Cart quantity">' +
+      '<span>In cart</span><div class="quick-view-cart-stepper">' +
+      '<button type="button" data-act="dec" data-id="' + MH.esc(product.id) + '" aria-label="Decrease cart quantity for ' + MH.esc(product.name) + '"' + (cartQuantity <= 0 ? " disabled" : "") + '>−</button>' +
+      '<output id="quick-view-cart-qty" aria-live="polite">' + cartQuantity + "</output>" +
+      '<button type="button" data-act="inc" data-id="' + MH.esc(product.id) + '" aria-label="Increase cart quantity for ' + MH.esc(product.name) + '"' + (stock <= 0 || cartQuantity >= stock ? " disabled" : "") + '>+</button></div></div>' +
       '<button type="button" class="btn quick-view-add" id="quick-view-add" data-act="add" data-id="' + MH.esc(product.id) + '"' +
       (stock <= 0 || MH.qtyOf(product.id) >= stock ? " disabled" : "") + ">Add to Cart</button></div></section></div>";
     root.hidden = false;
@@ -312,13 +318,20 @@
     var product = MH.products().filter(function (item) { return item.id === quickViewProductId; })[0];
     if (!product) { closeQuickView(); return; }
     var stock = Math.max(0, Math.floor(Number(product.stock) || 0));
+    var quantity = MH.qtyOf(product.id);
     var stockNode = document.getElementById("quick-view-stock");
     var addButton = document.getElementById("quick-view-add");
+    var quantityNode = document.getElementById("quick-view-cart-qty");
+    var decreaseButton = document.querySelector("#quick-view-cart-quantity [data-act='dec']");
+    var increaseButton = document.querySelector("#quick-view-cart-quantity [data-act='inc']");
     if (stockNode) {
       stockNode.className = "quick-view-stock " + stockClass(stock);
       stockNode.textContent = stockLabel(stock);
     }
-    if (addButton) addButton.disabled = stock <= 0 || MH.qtyOf(product.id) >= stock;
+    if (quantityNode) quantityNode.textContent = String(quantity);
+    if (decreaseButton) decreaseButton.disabled = quantity <= 0;
+    if (increaseButton) increaseButton.disabled = stock <= 0 || quantity >= stock;
+    if (addButton) addButton.disabled = stock <= 0 || quantity >= stock;
   }
 
   function closeQuickView() {
@@ -1022,6 +1035,7 @@
     }
     renderChrome();
     renderGrid();
+    updateQuickViewAvailability();
     if (orderOpen) renderSummary();
   }
 
