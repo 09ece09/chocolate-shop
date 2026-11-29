@@ -402,7 +402,7 @@
       return next;
     });
     if (!changed) return;
-    MH.saveProducts(list, { dirty: true });
+    MH.saveProducts(list, { dirty: true, skipStorage: hasGitHubAuth() });
     refreshUI();
     persistRuntimeChanges(true);
   }
@@ -412,7 +412,7 @@
     if (!product) return;
     if (!confirm('Delete "' + product.name + '"?')) return;
     var next = MH.products().filter(function (p) { return p.id !== id; });
-    MH.saveProducts(next, { dirty: true });
+    MH.saveProducts(next, { dirty: true, skipStorage: hasGitHubAuth() });
     if (activeModal === "product" && editingId === id) closeModal();
     refreshUI();
     persistRuntimeChanges(true);
@@ -485,8 +485,8 @@
       current.push(nextItem);
     }
 
-    if (!MH.saveProducts(current, { dirty: true })) {
-      err.textContent = "Browser storage is full. Use a smaller image or image URL.";
+    if (!MH.saveProducts(current, { dirty: true, skipStorage: hasGitHubAuth() })) {
+      err.textContent = "Browser storage is full. Connect GitHub to save changes, or use an image URL.";
       return;
     }
 
@@ -576,7 +576,7 @@
       localStorage.setItem(GH_REPO_KEY, repo);
       ghErr.textContent = "Connecting to GitHub...";
       fetchGitHubData().then(function (res) {
-        MH.applyData(res.data, { dirty: false, source: res.file });
+        MH.applyData(res.data, { dirty: false, source: res.file, skipStorage: true });
         closeModal();
         setStatus("Connected to GitHub (" + res.file + ")", false);
         refreshUI();
@@ -650,7 +650,7 @@
       reader.onload = function () {
         try {
           var parsed = JSON.parse(reader.result);
-          MH.applyData(parsed, { dirty: true, source: jsonFile.name });
+          MH.applyData(parsed, { dirty: true, source: jsonFile.name, skipStorage: hasGitHubAuth() });
           refreshUI();
           persistRuntimeChanges(false);
           if (activeModal === "manager") openManagerModal();

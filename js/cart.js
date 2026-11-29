@@ -209,7 +209,7 @@
   function saveProducts(list, options) {
     var opts = options || {};
     state.products = Array.isArray(list) ? list.map(normalizeProduct) : [];
-    var ok = writeJSON(KEYS.products, state.products);
+    var ok = opts.skipStorage ? true : writeJSON(KEYS.products, state.products);
     if (opts.dirty !== undefined) setDirty(Boolean(opts.dirty));
     clampCart();
     notify();
