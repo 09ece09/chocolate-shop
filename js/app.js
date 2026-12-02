@@ -4,9 +4,8 @@
   var category = "All";
   var orderOpen = false;
   var orderStep = "cart";
-  var orderJustCompleted = false;
   var orderReview = null;
-  var orderShared = false;
+  var orderSubmitting = false;
   var orderPdfUrl = "";
   var orderPdfError = "";
   var quickViewOpen = false;
@@ -412,25 +411,11 @@
     var continueButton = document.getElementById("continue-to-review");
     if (continueButton) continueButton.disabled = info.qty === 0;
     if (!info.qty) {
-      if (orderJustCompleted) {
-        var shop = MH.settings().shopName || "M.H Chocolate Shop";
-        box.innerHTML = '<div class="note order-done" role="status"><strong>Order sent!</strong> Your cart is now empty. Thank you for ordering from ' + MH.esc(shop) + '.</div>';
-      } else {
-        box.innerHTML = '<p class="empty">Your cart is empty. Add a chocolate to start an order.</p>';
-      }
+      box.innerHTML = '<p class="empty">Your cart is empty. Add a chocolate to start an order.</p>';
       var send = document.getElementById("send-order");
       if (send) send.disabled = true;
       return;
     }
-    var pendingHtml = MH.hasPendingOrder()
-      ? '<div class="order-confirm" role="region" aria-label="Confirm WhatsApp order">' +
-        '<p class="order-confirm-title">Did you send this order on WhatsApp?</p>' +
-        '<p class="order-confirm-text">Confirm if you completed the order to empty your cart, or keep these items if you did not send it.</p>' +
-        '<div class="order-confirm-actions">' +
-        '<button type="button" class="btn" data-act="confirm-sent">Yes, Order Sent</button>' +
-        '<button type="button" class="btn secondary" data-act="keep-cart">No, Keep in Cart</button>' +
-        '</div></div>'
-      : "";
     var rows = info.items.map(function (item) {
       var src = MH.safeSrc(item.image);
       var image = src
@@ -447,7 +432,7 @@
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</button></div></div></article>';
     }).join("");
-    box.innerHTML = pendingHtml + '<div class="cart-lines">' + rows + '</div>';
+    box.innerHTML = '<div class="cart-lines">' + rows + '</div>';
     var send = document.getElementById("send-order");
     if (send) send.disabled = false;
   }
@@ -455,6 +440,8 @@
   function renderOrderReview(order) {
     var review = document.getElementById("order-review");
     if (!review) return;
+    var sendLink = document.getElementById("send-order-link");
+    if (sendLink) sendLink.href = MH.whatsappUrl(order);
     var close = document.querySelector("#order-modal .order-close");
     if (close) close.remove();
     var person = order.customer;
@@ -468,15 +455,6 @@
     if (mapCoordinates) mapQuery = mapCoordinates[1] + "," + mapCoordinates[2];
     var mapPreviewUrl = mapUrl
       ? "https://maps.google.com/maps?q=" + encodeURIComponent(mapQuery) + "&z=15&output=embed"
-      : "";
-    var sharedPrompt = orderShared
-      ? '<div class="order-confirm" role="region" aria-label="Confirm WhatsApp order">' +
-        '<p class="order-confirm-title">Did you send this order on WhatsApp?</p>' +
-          '<p class="order-confirm-text">Confirm only after you have tapped Send in the shop chat.</p>' +
-        '<div class="order-confirm-actions">' +
-        '<button type="button" class="btn" data-act="confirm-sent">Yes, Order Sent</button>' +
-        '<button type="button" class="btn secondary" data-act="keep-cart">No, Keep in Cart</button>' +
-        '</div></div>'
       : "";
     var address = person.address || (mapUrl ? "Shared location" : "");
     var addressLines = address.split(/\r?\n/).filter(Boolean).map(function (line) {
@@ -498,7 +476,6 @@
         '<div><span>Delivery</span><strong class="final-delivery-free">Free</strong></div>' +
         '<div class="final-summary-total"><span>Total</span><strong>' + MH.esc(MH.money(order.amount)) + '</strong></div>' +
       '</section>' +
-      sharedPrompt +
       '<section class="review-contact-card" aria-label="Customer contact details">' +
         '<div><span>👤 Customer</span><strong>' + MH.esc(person.name) + '</strong></div>' +
         '<div><span>📞 Phone</span><strong>' + MH.esc(person.phone) + '</strong></div>' +
@@ -731,36 +708,83 @@
     }
   }
 
-  function setShareStatus(message, whatsappUrl) {
-    var status = document.getElementById("order-share-status");
-    var whatsappLink = document.getElementById("order-whatsapp-link");
-    if (!status || !whatsappLink) return;
-    status.textContent = message;
-    status.hidden = !message;
-    whatsappLink.hidden = !whatsappUrl;
-    whatsappLink.href = whatsappUrl || "#";
+  function renderOrderSuccess(order, whatsappUrl) {
+    var details = document.getElementById("order-details-step");
+    var review = document.getElementById("order-review");
+    var actionBar = document.querySelector("#order-modal .order-action-bar");
+    var title = document.getElementById("checkout-step-title");
+    var lead = document.getElementById("checkout-step-lead");
+    var sheet = document.querySelector("#order-modal .order-sheet");
+    if (details) details.hidden = true;
+    if (review) {
+      review.hidden = false;
+      review.innerHTML = '<section class="order-success-screen" role="status" aria-live="polite">' +
+        '<button type="button" class="close order-close" data-act="close" aria-label="Close and continue shopping">×<span>Close</span></button>' +
+        '<span class="order-success-icon" aria-hidden="true">✓</span>' +
+        '<h2>Order prepared successfully.</h2>' +
+        '<p>Please tap Send in WhatsApp to complete your order.</p>' +
+        '<span class="order-success-id">Order ' + MH.esc(order.orderId) + '</span>' +
+        '<a class="btn secondary order-success-whatsapp" href="' + MH.esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">Open WhatsApp again</a>' +
+        '<button type="button" class="btn order-success-continue" data-act="close">Continue shopping</button>' +
+        '</section>';
+    }
+    if (title) title.hidden = true;
+    if (lead) lead.hidden = true;
+    if (actionBar) actionBar.hidden = true;
+    if (sheet) {
+      sheet.classList.add("is-reviewing", "is-order-success");
+      sheet.scrollTop = 0;
+    }
   }
 
-  function markOrderShared() {
-    orderShared = true;
-    MH.setPendingOrder(true);
-    renderOrderReview(orderReview);
-    var label = document.getElementById("send-order-label");
-    if (label) label.textContent = "Open WhatsApp again";
-  }
+  function completeOrderFromLink(event) {
+    var link = event.target.closest("#send-order-link");
+    var error = document.getElementById("order-error");
+    if (orderSubmitting) {
+      event.preventDefault();
+      return;
+    }
 
-  function sendOrderToWhatsApp(order, error) {
-    var whatsappUrl = MH.whatsappUrl(order);
+    var details = validateOrderDetails(error);
+    if (!details) {
+      event.preventDefault();
+      return;
+    }
+    if (!orderReview) {
+      event.preventDefault();
+      error.textContent = "Review your order before sending it.";
+      return;
+    }
+
+    updateOrderReview(details.customer, details.totals);
+    var whatsappUrl = MH.whatsappUrl(orderReview);
     if (!whatsappUrl) {
+      event.preventDefault();
       error.textContent = "The shop WhatsApp number is missing. Ask the shop to set it in admin settings.";
       return;
     }
-    var whatsappLink = document.getElementById("order-whatsapp-link");
-    if (whatsappLink) whatsappLink.href = whatsappUrl;
-    markOrderShared();
-    setShareStatus("WhatsApp is opening with the full order addressed to the shop. Tap Send in WhatsApp to place your order.", whatsappUrl);
-    var chatWindow = window.open(whatsappUrl, "_blank");
-    if (chatWindow) chatWindow.opener = null;
+
+    link.href = whatsappUrl;
+    orderSubmitting = true;
+    link.classList.add("is-processing");
+    link.setAttribute("aria-busy", "true");
+    var order = orderReview;
+    if (!MH.completeOrder(order.orderId)) {
+      error.textContent = "This device could not finish saving the order. The cart has been kept where possible; please verify WhatsApp before retrying.";
+      window.setTimeout(function () {
+        orderSubmitting = false;
+        link.classList.remove("is-processing");
+        link.removeAttribute("aria-busy");
+      }, 2500);
+      return;
+    }
+    MH.setPendingOrder(false);
+    error.textContent = "";
+    window.setTimeout(function () {
+      refreshAll();
+      renderOrderSuccess(order, whatsappUrl);
+      orderSubmitting = false;
+    }, 0);
   }
 
   function renderLocationStatus(mapLink) {
@@ -816,7 +840,6 @@
     orderOpen = true;
     orderStep = "cart";
     orderReview = null;
-    orderShared = false;
     var root = document.getElementById("modal-root");
     var person = MH.customer();
     var savedMapLink = safeMapLink(person.mapLink);
@@ -873,8 +896,6 @@
       '</div></div></div>' +
       '<section class="order-review" id="order-review" aria-live="polite" hidden></section>' +
       '<div class="order-action-bar"><p class="form-error" id="order-error" role="alert"></p>' +
-      '<p class="order-share-status" id="order-share-status" role="status" hidden></p>' +
-      '<a class="btn secondary order-whatsapp-link" id="order-whatsapp-link" target="_blank" rel="noopener noreferrer" hidden>Open WhatsApp chat to send order</a>' +
       '<div class="order-nav-actions"><button type="button" class="checkout-back" id="back-to-cart" data-act="back-to-cart" hidden>← Back to Cart</button></div>' +
       '<div class="order-sticky-summary" id="order-sticky-summary" aria-live="polite"></div>' +
       '<button type="button" class="btn full checkout-next" id="continue-to-review" data-act="continue-to-review">Review Order</button>' +
@@ -883,7 +904,12 @@
         '<svg class="wa-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>' +
         '<span id="send-order-label">Continue to Checkout</span>' +
         '<span class="wa-pulse"></span>' +
-      '</button></div>' +
+      '</button>' +
+      '<a class="btn full wa-btn btn-shimmer" id="send-order-link" target="_blank" rel="noopener noreferrer" href="#" hidden>' +
+        '<span class="wa-icon" aria-hidden="true">↗</span>' +
+        '<span id="send-order-link-label">Confirm Bulk Order</span>' +
+        '<span class="wa-pulse" aria-hidden="true"></span>' +
+      '</a></div>' +
       '</form></div>';
 
     document.body.classList.add("lock");
@@ -948,17 +974,11 @@
       });
     }
 
-    if (MH.hasPendingOrder()) {
-      var sheet = root.querySelector(".sheet");
-      if (sheet) sheet.scrollTop = 0;
-    }
   }
 
   function closeOrder() {
     orderOpen = false;
-    orderJustCompleted = false;
     orderReview = null;
-    orderShared = false;
     var root = document.getElementById("modal-root");
     root.hidden = true;
     root.innerHTML = "";
@@ -978,6 +998,7 @@
     var reviewNext = document.getElementById("continue-to-review");
     var deliveryNext = document.getElementById("continue-to-delivery");
     var send = document.getElementById("send-order");
+    var sendLink = document.getElementById("send-order-link");
     var isCartStep = step === "cart";
     var isItemReviewStep = step === "review";
     var isDeliveryStep = step === "delivery";
@@ -1003,9 +1024,10 @@
       : (isDeliveryStep ? "← Back to Review" : "← Back to Delivery Details");
     if (reviewNext) reviewNext.hidden = !isCartStep;
     if (deliveryNext) deliveryNext.hidden = !isItemReviewStep;
-    if (send) send.hidden = !isDeliveryStep && !isFinalCheckout;
+    if (send) send.hidden = !isDeliveryStep;
+    if (sendLink) sendLink.hidden = !isFinalCheckout;
     var sendLabel = document.getElementById("send-order-label");
-    if (sendLabel) sendLabel.textContent = isFinalCheckout ? "Confirm Bulk Order" : "Continue to Checkout";
+    if (sendLabel) sendLabel.textContent = "Continue to Checkout";
     var stickyLabel = document.querySelector("#order-sticky-summary > div > span");
     if (stickyLabel) stickyLabel.textContent = isItemReviewStep || isFinalCheckout ? "Items" : "Total items";
     var sheet = document.querySelector("#order-modal .order-sheet");
@@ -1034,7 +1056,6 @@
   }
 
   function changeQty(act, id) {
-    orderJustCompleted = false;
     MH.setPendingOrder(false);
     var before = MH.totals().qty;
     if (act === "add" || act === "inc") {
@@ -1111,24 +1132,7 @@
     };
   }
 
-  function syncPendingOrderPrompt() {
-    if (!MH.hasPendingOrder()) return;
-    if (MH.totals().qty <= 0) {
-      MH.setPendingOrder(false);
-      return;
-    }
-    if (!orderOpen) {
-      openOrder();
-    } else if (!document.querySelector("#order-summary .order-confirm")) {
-      renderSummary();
-      var sheet = document.querySelector("#order-modal .sheet");
-      if (sheet) sheet.scrollTop = 0;
-    }
-  }
-
-  function sendOrder(event) {
-    event.preventDefault();
-    var error = document.getElementById("order-error");
+  function validateOrderDetails(error) {
     var phoneInput = document.getElementById("cust-phone");
     var phoneValidation = updatePhoneFeedback(phoneInput, true);
     if (!phoneValidation.valid) {
@@ -1138,7 +1142,7 @@
         phoneInput.focus();
         phoneInput.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-      return;
+      return null;
     }
     if (phoneInput) phoneInput.value = normalizeIndianMobile(phoneInput.value);
     var person = readCustomerFromForm();
@@ -1146,23 +1150,27 @@
     var addressOk = !!safeMapLink(person.mapLink) || !!person.address.trim();
     if (!person.shopName.trim()) {
       error.textContent = "Please enter your shop name.";
-      return;
+      return null;
     }
     if (!person.name.trim()) {
       error.textContent = "Please enter the customer's name.";
-      return;
+      return null;
     }
     if (!addressOk) {
       error.textContent = "Please share your location or enter a delivery address.";
-      return;
+      return null;
     }
-    if (!MH.totals().qty) {
+    var totals = MH.totals();
+    if (!totals.qty) {
       error.textContent = "Add at least one product before sending the order.";
-      return;
+      return null;
     }
+    return { customer: person, totals: totals };
+  }
+
+  function updateOrderReview(person, totals) {
     if (!orderReview) {
       var now = new Date();
-      var totals = MH.totals();
       var dateId = [
         now.getFullYear(),
         String(now.getMonth() + 1).padStart(2, "0"),
@@ -1187,19 +1195,44 @@
         qty: totals.qty,
         amount: totals.amount
       };
-      prepareOrderPdf(orderReview);
-      setOrderStep("checkout");
-      renderOrderReview(orderReview);
-      document.querySelector("#order-modal .sheet").scrollTop = 0;
-      error.textContent = "";
-      return;
     }
+    orderReview.customer = Object.assign({}, person);
+    orderReview.items = totals.items.map(function (item) {
+      var product = MH.products().filter(function (candidate) { return candidate.id === item.id; })[0];
+      return {
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        qty: item.qty,
+        image: item.image,
+        variant: product ? (product.description || product.category) : ""
+      };
+    });
+    orderReview.qty = totals.qty;
+    orderReview.amount = totals.amount;
+    return orderReview;
+  }
+
+  function sendOrder(event) {
+    event.preventDefault();
+    if (orderSubmitting || orderStep === "checkout") return;
+    var error = document.getElementById("order-error");
+    var details = validateOrderDetails(error);
+    if (!details) return;
+    updateOrderReview(details.customer, details.totals);
     error.textContent = "";
-    orderJustCompleted = false;
-    sendOrderToWhatsApp(orderReview, error);
+    prepareOrderPdf(orderReview);
+    setOrderStep("checkout");
+    renderOrderReview(orderReview);
+    document.querySelector("#order-modal .sheet").scrollTop = 0;
   }
 
   function onClick(event) {
+    var confirmLink = event.target.closest("#send-order-link");
+    if (confirmLink) {
+      completeOrderFromLink(event);
+      return;
+    }
     var quickClose = event.target.closest("[data-quick-close]");
     if (quickClose) { closeQuickView(); return; }
     if (event.target.id === "quick-view-modal") { closeQuickView(); return; }
@@ -1268,8 +1301,6 @@
       }
     } else if (act === "back-to-review") {
       orderReview = null;
-      orderShared = false;
-      setShareStatus("", "");
       setOrderStep("review");
       renderSummary();
       document.getElementById("order-error").textContent = "";
@@ -1277,8 +1308,6 @@
     } else if (act === "back-to-cart") {
       if (orderReview) {
         orderReview = null;
-        orderShared = false;
-        setShareStatus("", "");
         setOrderStep("delivery");
       } else if (orderStep === "delivery") {
         setOrderStep("review");
@@ -1293,23 +1322,8 @@
       orderReview = null;
       setOrderStep("delivery");
       document.getElementById("order-error").textContent = "";
-      setShareStatus("", "");
     }
-    else if (act === "confirm-sent") {
-      orderJustCompleted = true;
-      orderShared = false;
-      orderReview = null;
-      MH.completeOrder();
-      closeOrder();
-      refreshAll();
-    } else if (act === "keep-cart") {
-      orderShared = false;
-      MH.setPendingOrder(false);
-      refreshAll();
-      if (orderReview) renderOrderReview(orderReview);
-      document.getElementById("send-order-label").textContent = "Confirm Bulk Order";
-      setShareStatus("Your cart is unchanged. Send the order whenever you are ready.", "");
-    } else if (button.dataset.id && act === "remove" && orderOpen) {
+    else if (button.dataset.id && act === "remove" && orderOpen) {
       var line = button.closest(".cart-line");
       if (line && !line.classList.contains("is-removing")) {
         line.classList.add("is-removing");
@@ -1403,13 +1417,6 @@
     }, true);
     refreshAll();
     MH.loadRemoteData(false);
-    syncPendingOrderPrompt();
-  });
-
-  window.addEventListener("pageshow", syncPendingOrderPrompt);
-  window.addEventListener("focus", syncPendingOrderPrompt);
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") syncPendingOrderPrompt();
   });
 
   window.MHStorefront = {

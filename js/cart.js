@@ -6,7 +6,8 @@
     settings: "mhcs_settings",
     customer: "mhcs_customer",
     dirty: "mhcs_dirty",
-    pendingOrder: "mhcs_pending_order"
+    pendingOrder: "mhcs_pending_order",
+    orderCompletions: "mhcs_order_completions"
   };
 
   var SEED = [
@@ -199,6 +200,7 @@
     if (!Array.isArray(products)) writeJSON(KEYS.products, state.products);
     if (!settings) writeJSON(KEYS.settings, state.settings);
     if (!cart) writeJSON(KEYS.cart, state.cart);
+    recoverOrderCompletion();
     clampCart();
   }
 
@@ -293,6 +295,7 @@
     return fetchJsonFile("Data.json").catch(function () {
       return fetchJsonFile("data.json");
     }).then(function (result) {
+      if (!force && isDirty()) return { loaded: false, reason: "dirty" };
       applyData(result.data, { dirty: false, source: result.file });
       return { loaded: true, file: result.file, data: result.data };
     }).catch(function (err) {
@@ -434,21 +437,72 @@
     setPendingOrder(false);
   }
 
-  function completeOrder() {
-    var ordered = clone(state.cart || {});
-    var hasOrdered = Object.keys(ordered).length > 0;
-    clearCart();
-    if (!hasOrdered) return;
-    var nextProducts = state.products.map(function (product) {
-      var qty = Math.floor(Number(ordered[product.id]) || 0);
-      if (qty <= 0) return product;
-      var currentStock = Math.max(0, Math.floor(Number(product.stock) || 0));
-      return Object.assign({}, product, {
-        stock: Math.max(0, currentStock - qty)
-      });
-    });
-    saveProducts(nextProducts, { dirty: true });
+  function orderCompletionLedger() {
+    var ledger = readJSON(KEYS.orderCompletions);
+    if (!ledger || typeof ledger !== "object" || Array.isArray(ledger)) {
+      return { completed: [], pending: null };
+    }
+    return {
+      completed: Array.isArray(ledger.completed) ? ledger.completed : [],
+      pending: ledger.pending && typeof ledger.pending === "object" ? ledger.pending : null
+    };
+  }
+
+  function persistOrderCompletion(ledger, transaction) {
+    if (!writeJSON(KEYS.products, transaction.products)) return false;
+    state.products = transaction.products;
+    if (!writeJSON(KEYS.cart, {})) return false;
+    state.cart = {};
+    setPendingOrder(false);
+
+    if (ledger.completed.indexOf(transaction.id) === -1) {
+      ledger.completed.push(transaction.id);
+      if (ledger.completed.length > 100) ledger.completed.shift();
+    }
+    ledger.pending = null;
+    if (!writeJSON(KEYS.orderCompletions, ledger)) return false;
+
+    setDirty(true);
+    notify();
     saveToLocalServer();
+    return true;
+  }
+
+  function recoverOrderCompletion() {
+    var ledger = orderCompletionLedger();
+    if (!ledger.pending || !ledger.pending.id || !Array.isArray(ledger.pending.products)) return;
+    persistOrderCompletion(ledger, ledger.pending);
+  }
+
+  function completeOrder(orderId) {
+    var id = String(orderId || "").trim();
+    if (!id) return false;
+
+    var ledger = orderCompletionLedger();
+    if (ledger.completed.indexOf(id) !== -1) return true;
+    if (ledger.pending && ledger.pending.id !== id) {
+      recoverOrderCompletion();
+      ledger = orderCompletionLedger();
+      if (ledger.pending) return false;
+    }
+
+    var transaction = ledger.pending;
+    if (!transaction) {
+      var ordered = clone(state.cart || {});
+      if (!Object.keys(ordered).length) return false;
+      transaction = {
+        id: id,
+        products: state.products.map(function (product) {
+          var qty = Math.floor(Number(ordered[product.id]) || 0);
+          if (qty <= 0) return product;
+          var currentStock = Math.max(0, Math.floor(Number(product.stock) || 0));
+          return Object.assign({}, product, { stock: Math.max(0, currentStock - qty) });
+        })
+      };
+      ledger.pending = transaction;
+      if (!writeJSON(KEYS.orderCompletions, ledger)) return false;
+    }
+    return persistOrderCompletion(ledger, transaction);
   }
 
   function money(amount) {
