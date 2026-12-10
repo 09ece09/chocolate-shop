@@ -306,6 +306,9 @@
   }
 
   function applyData(data, options) {
+    if (!data || typeof data !== "object" || !Array.isArray(data.products)) {
+      return false;
+    }
     var opts = options || {};
     var normalized = normalizeData(data);
     state.settings = normalized.settings;

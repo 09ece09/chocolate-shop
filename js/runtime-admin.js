@@ -37,7 +37,7 @@
 
   function ghApi(filePath, options) {
     var repo = localStorage.getItem(GH_REPO_KEY) || "";
-    var opts = Object.assign({}, options || {});
+    var opts = Object.assign({ cache: "no-store" }, options || {});
     opts.headers = Object.assign(ghHeaders(), opts.headers || {});
     return fetch("https://api.github.com/repos/" + repo + "/contents/" + filePath, opts);
   }
@@ -50,20 +50,50 @@
     return new TextDecoder().decode(bytes);
   }
 
+  function parseCatalogJson(text) {
+    if (!text || !text.trim()) throw new Error("GitHub returned an empty data.json file.");
+    var parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (err) {
+      throw new Error("data.json in GitHub is not valid JSON.");
+    }
+    if (!parsed || !Array.isArray(parsed.products)) {
+      throw new Error("GitHub response did not contain a valid products list.");
+    }
+    return parsed;
+  }
+
+  function readGitHubBlob(gitUrl) {
+    return fetch(gitUrl, { cache: "no-store", headers: ghHeaders() }).then(function (res) {
+      if (!res.ok) throw new Error("GitHub blob read failed (" + res.status + ")");
+      return res.json();
+    }).then(function (blob) {
+      if (!blob || typeof blob.content !== "string" || !blob.content.trim()) {
+        throw new Error("GitHub returned an empty blob for data.json.");
+      }
+      return parseCatalogJson(decodeBase64Utf8(blob.content));
+    });
+  }
+
   function readGitHubData(filePath, meta) {
     if (typeof meta.content === "string" && meta.content.trim()) {
-      return Promise.resolve(JSON.parse(decodeBase64Utf8(meta.content)));
+      return Promise.resolve(parseCatalogJson(decodeBase64Utf8(meta.content)));
     }
-    return ghApi(filePath, { headers: { "Accept": "application/vnd.github.raw+json" } }).then(function (res) {
+    var rawPath = filePath + (filePath.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now();
+    return ghApi(rawPath, {
+      cache: "no-store",
+      headers: { "Accept": "application/vnd.github.raw+json" }
+    }).then(function (res) {
       if (!res.ok) throw new Error("GitHub file read failed (" + res.status + ")");
       return res.text();
     }).then(function (text) {
-      if (!text.trim()) throw new Error("GitHub returned an empty Data.json file.");
-      try {
-        return JSON.parse(text);
-      } catch (err) {
-        throw new Error("Data.json in GitHub is not valid JSON.");
+      return parseCatalogJson(text);
+    }).catch(function (err) {
+      if (meta && meta.git_url) {
+        return readGitHubBlob(meta.git_url);
       }
+      throw err;
     });
   }
 

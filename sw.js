@@ -1,5 +1,5 @@
 /* Service Worker for M.H Chocolate Shop PWA (Android & iOS support). */
-var CACHE_NAME = "mh-chocolate-shell-v1";
+var CACHE_NAME = "mh-chocolate-shell-v2";
 var SHELL_ASSETS = [
   "./",
   "./index.html",
