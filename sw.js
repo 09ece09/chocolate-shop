@@ -1,15 +1,15 @@
 /* Service Worker for M.H Chocolate Shop PWA (Android & iOS support). */
-var CACHE_NAME = "mh-chocolate-shell-v2";
+var CACHE_NAME = "mh-chocolate-shell-v3";
 var SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./css/style.css",
-  "./js/cart.js",
-  "./js/app.js",
-  "./js/runtime-admin.js",
-  "./js/luxury-animations.js",
-  "./js/pwa.js",
-  "./manifest.webmanifest",
+  "./css/style.css?v=3",
+  "./js/cart.js?v=3",
+  "./js/app.js?v=3",
+  "./js/runtime-admin.js?v=3",
+  "./js/luxury-animations.js?v=3",
+  "./js/pwa.js?v=3",
+  "./manifest.webmanifest?v=3",
   "./assets/images/icon-192.png",
   "./assets/images/icon-512.png",
   "./assets/images/apple-touch-icon.png"
@@ -59,7 +59,7 @@ self.addEventListener("fetch", function (event) {
 
   if (isDataOrApp) {
     event.respondWith(
-      fetch(req).then(function (res) {
+      fetch(req, { cache: "no-cache" }).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
           caches.open(CACHE_NAME).then(function (cache) {
