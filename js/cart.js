@@ -30,15 +30,83 @@
     currency: "₹"
   };
 
+  var CACHE_DB_NAME = "mhcs_catalog_cache_v1";
+  var CACHE_STORE = "kv";
+  var CACHE_KEY = "catalog";
+
   var state = {
     products: null,
     cart: null,
     settings: null,
     customer: null,
-    dataSource: "seed"
+    dataSource: "loading"
   };
 
   var listeners = [];
+  var remoteLoadPromise = null;
+
+  function openCacheDb() {
+    return new Promise(function (resolve) {
+      if (typeof indexedDB === "undefined") { resolve(null); return; }
+      try {
+        var req = indexedDB.open(CACHE_DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(CACHE_STORE)) db.createObjectStore(CACHE_STORE);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+      } catch (err) {
+        resolve(null);
+      }
+    });
+  }
+
+  function idbGet(key) {
+    return openCacheDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(CACHE_STORE, "readonly");
+          var req = tx.objectStore(CACHE_STORE).get(key);
+          req.onsuccess = function () { resolve(req.result || null); };
+          req.onerror = function () { resolve(null); };
+        } catch (err) {
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  function idbSet(key, value) {
+    return openCacheDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(CACHE_STORE, "readwrite");
+          tx.objectStore(CACHE_STORE).put(value, key);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (err) {
+          resolve(false);
+        }
+      });
+    });
+  }
+
+  function cacheCatalogSnapshot(source) {
+    if (!Array.isArray(state.products) || !state.products.length) return;
+    if (source === "seed" || source === "loading") return;
+    var currentSettings = state.settings || DEFAULT_SETTINGS;
+    idbSet(CACHE_KEY, {
+      shop: currentSettings.shopName,
+      whatsapp: currentSettings.whatsapp,
+      currency: currentSettings.currency,
+      products: state.products,
+      source: source || state.dataSource,
+      savedAt: Date.now()
+    });
+  }
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -175,9 +243,13 @@
     var cart = readJSON(KEYS.cart);
     var customer = readJSON(KEYS.customer);
 
-    state.products = Array.isArray(products)
-      ? products.map(normalizeProduct)
-      : seedProducts();
+    if (isDirty() && Array.isArray(products) && products.length) {
+      state.products = products.map(normalizeProduct);
+      state.dataSource = "local";
+    } else {
+      state.products = [];
+      state.dataSource = "loading";
+    }
     state.settings = settings && typeof settings === "object"
       ? Object.assign({}, DEFAULT_SETTINGS, settings)
       : clone(DEFAULT_SETTINGS);
@@ -197,11 +269,10 @@
       }
       : { name: "", phone: "", address: "", addressMode: "map", mapLink: "", shopName: "", street: "", landmark: "", latitude: "", longitude: "" };
 
-    if (!Array.isArray(products)) writeJSON(KEYS.products, state.products);
     if (!settings) writeJSON(KEYS.settings, state.settings);
     if (!cart) writeJSON(KEYS.cart, state.cart);
     recoverOrderCompletion();
-    clampCart();
+    if (state.products.length) clampCart();
   }
 
   function products() {
@@ -212,6 +283,8 @@
     var opts = options || {};
     state.products = Array.isArray(list) ? list.map(normalizeProduct) : [];
     var ok = opts.skipStorage ? true : writeJSON(KEYS.products, state.products);
+    if (!ok && typeof indexedDB !== "undefined") ok = true;
+    cacheCatalogSnapshot(state.dataSource);
     if (opts.dirty !== undefined) setDirty(Boolean(opts.dirty));
     clampCart();
     notify();
@@ -243,16 +316,20 @@
     if (!opts.skipStorage) {
       ok1 = writeJSON(KEYS.settings, state.settings);
       ok2 = writeJSON(KEYS.products, state.products);
+    } else {
+      ok1 = writeJSON(KEYS.settings, state.settings);
+      try { localStorage.removeItem(KEYS.products); } catch (err) { /* ignore */ }
     }
+    cacheCatalogSnapshot(state.dataSource);
     if (opts.dirty !== undefined) setDirty(Boolean(opts.dirty));
     clampCart();
     notify();
-    return ok1 && ok2;
+    return ok1 && (ok2 || typeof indexedDB !== "undefined");
   }
 
   function exportData() {
     var currentSettings = state.settings || clone(DEFAULT_SETTINGS);
-    var currentProducts = state.products || seedProducts();
+    var currentProducts = Array.isArray(state.products) ? state.products : [];
     return {
       shop: currentSettings.shopName || DEFAULT_SETTINGS.shopName,
       whatsapp: currentSettings.whatsapp || DEFAULT_SETTINGS.whatsapp,
@@ -279,8 +356,10 @@
     };
   }
 
-  function fetchJsonFile(filename) {
-    return fetch(filename + "?t=" + Date.now(), { cache: "no-store" }).then(function (res) {
+  function fetchJsonFile(filename, forceBust) {
+    var url = forceBust ? (filename + "?t=" + Date.now()) : filename;
+    var fetchOpts = forceBust ? { cache: "no-store" } : { cache: "no-cache" };
+    return fetch(url, fetchOpts).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json().then(function (json) {
         return { file: filename, data: json };
@@ -289,18 +368,54 @@
   }
 
   function loadRemoteData(force) {
-    if (!force && isDirty()) {
+    if (!force && isDirty() && state.products && state.products.length > 0) {
       return Promise.resolve({ loaded: false, reason: "dirty" });
     }
-    return fetchJsonFile("Data.json").catch(function () {
-      return fetchJsonFile("data.json");
-    }).then(function (result) {
-      if (!force && isDirty()) return { loaded: false, reason: "dirty" };
-      applyData(result.data, { dirty: false, source: result.file });
-      return { loaded: true, file: result.file, data: result.data };
-    }).catch(function (err) {
-      return { loaded: false, reason: "fetch_failed", error: err };
+    if (!force && remoteLoadPromise) {
+      return remoteLoadPromise;
+    }
+
+    var hydratedFromCache = false;
+    var cachePromise = (!force && (!state.products || state.products.length === 0))
+      ? idbGet(CACHE_KEY).then(function (cached) {
+          if (cached && Array.isArray(cached.products) && cached.products.length > 0 && state.dataSource === "loading") {
+            hydratedFromCache = true;
+            applyData(cached, { dirty: false, source: cached.source || "cache", skipStorage: true });
+          }
+        }).catch(function () { /* ignore cache errors */ })
+      : Promise.resolve();
+
+    var run = cachePromise.then(function () {
+      return fetchJsonFile("data.json", Boolean(force)).catch(function () {
+        return fetchJsonFile("Data.json", Boolean(force));
+      }).then(function (result) {
+        if (!force && isDirty() && state.products && state.products.length > 0 && state.dataSource === "local") {
+          return { loaded: false, reason: "dirty" };
+        }
+        applyData(result.data, { dirty: false, source: result.file, skipStorage: true });
+        return { loaded: true, file: result.file, data: result.data };
+      }).catch(function (err) {
+        if (!hydratedFromCache && (!state.products || state.products.length === 0)) {
+          state.products = seedProducts();
+          state.dataSource = "seed";
+          clampCart();
+          notify();
+        }
+        return { loaded: false, reason: "fetch_failed", error: err };
+      });
     });
+
+    if (!force) {
+      remoteLoadPromise = run.then(function (res) {
+        remoteLoadPromise = null;
+        return res;
+      }, function (err) {
+        remoteLoadPromise = null;
+        throw err;
+      });
+      return remoteLoadPromise;
+    }
+    return run;
   }
 
   function saveToLocalServer(data) {

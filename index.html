@@ -6,6 +6,13 @@
   <title>M.H Chocolate Shop — Premium Wholesale Chocolate</title>
   <meta name="description" content="Discover premium chocolates for your store, build your order, and send it directly through WhatsApp. No account or online payment required.">
   <meta name="theme-color" content="#2A1810">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MH Chocolate">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/images/icon-192.png">
   <link rel="preload" as="image" href="assets/images/wholesale-banner.png" fetchpriority="high" media="(min-width: 640px)">
   <link rel="preload" as="image" href="assets/images/hero-poster.png" fetchpriority="high" media="(max-width: 639px)">
 
@@ -111,6 +118,7 @@
         <div class="hero-actions">
           <a class="btn cta-primary btn-shimmer" href="#catalog">Explore Products <span aria-hidden="true">→</span></a>
           <button class="btn cta-secondary" id="hero-order" type="button">WhatsApp Order <span aria-hidden="true">↗</span></button>
+          <button class="btn cta-secondary" id="install-app-btn" data-install-app type="button" hidden>📲 Install App</button>
         </div>
       </div>
     </section>
@@ -185,6 +193,7 @@
       </div>
       <p class="footer-copy">© <span id="year"></span> <span data-shop>M.H Chocolate Shop</span>. All rights reserved.</p>
       <p class="footer-links">
+        <button type="button" class="link-btn" data-install-app hidden>Install App</button>
         <button type="button" class="link-btn" id="open-admin">Store Admin</button>
         ·
         <a href="admin.html">Manage Store</a>
@@ -211,5 +220,6 @@
   <script src="js/app.js"></script>
   <script src="js/runtime-admin.js"></script>
   <script src="js/luxury-animations.js"></script>
+  <script src="js/pwa.js" defer></script>
 </body>
 </html>

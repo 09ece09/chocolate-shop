@@ -77,8 +77,8 @@
   }
 
   function fetchGitHubData() {
-    var preferred = localStorage.getItem(GH_FILE_KEY) || "Data.json";
-    var fallback = preferred === "Data.json" ? "data.json" : "Data.json";
+    var preferred = localStorage.getItem(GH_FILE_KEY) || "data.json";
+    var fallback = preferred === "data.json" ? "Data.json" : "data.json";
     return ghApi(preferred).then(function (res) {
       if (res.ok) {
         localStorage.setItem(GH_FILE_KEY, preferred);
@@ -104,13 +104,31 @@
   }
 
   function saveToGitHub(dataObj) {
-    var payload = JSON.stringify(dataObj || MH.exportData(), null, 2) + "\n";
-    var filePath = localStorage.getItem(GH_FILE_KEY) || "Data.json";
+    var source = MH.dataSource();
+    if (source === "loading" || source === "seed") {
+      return Promise.reject(new Error("Blocked saving to GitHub: live catalog has not loaded from data.json yet. Reload the page and try again."));
+    }
+    var payloadObj = dataObj || MH.exportData();
+    if (!payloadObj || !Array.isArray(payloadObj.products) || payloadObj.products.length === 0) {
+      return Promise.reject(new Error("Blocked saving an empty product catalog to GitHub."));
+    }
+    var payload = JSON.stringify(payloadObj, null, 2) + "\n";
+    var filePath = localStorage.getItem(GH_FILE_KEY) || "data.json";
     return ghApi(filePath).then(function (res) {
-      if (res.status === 404) return { sha: undefined };
+      if (res.status === 404) return { sha: undefined, size: 0 };
       if (!res.ok) throw new Error("GitHub read failed (" + res.status + ")");
       return res.json();
     }).then(function (cur) {
+      if (cur && cur.size > 50000 && payload.length < cur.size * 0.25) {
+        var proceed = confirm(
+          "Warning: This save would shrink " + filePath + " from " +
+          Math.round(cur.size / 1024) + " KB down to " + Math.round(payload.length / 1024) +
+          " KB (" + payloadObj.products.length + " products). Are you sure you want to overwrite GitHub?"
+        );
+        if (!proceed) {
+          throw new Error("Save cancelled to protect existing products in GitHub.");
+        }
+      }
       var body = {
         message: "Update " + filePath + " from runtime admin",
         content: encodeBase64Utf8(payload)
@@ -617,10 +635,22 @@
       }
       localStorage.setItem(GH_TOKEN_KEY, tok);
       localStorage.setItem(GH_REPO_KEY, rep);
-      persistRuntimeChanges(false).then(function () {
-        refreshUI();
-        if (activeModal === "manager") openManagerModal();
-      });
+      if (MH.isDirty()) {
+        persistRuntimeChanges(false).then(function () {
+          refreshUI();
+          if (activeModal === "manager") openManagerModal();
+        });
+      } else {
+        setStatus("Syncing from GitHub...", false);
+        fetchGitHubData().then(function (res) {
+          MH.applyData(res.data, { dirty: false, source: res.file, skipStorage: true });
+          setStatus("Connected to GitHub (" + res.file + ")", false);
+          refreshUI();
+          if (activeModal === "manager") openManagerModal();
+        }).catch(function (errObj) {
+          setStatus((errObj && errObj.message) || "Could not connect to GitHub.", true);
+        });
+      }
     }
   }
 

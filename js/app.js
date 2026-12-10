@@ -374,6 +374,10 @@
     renderCategories();
     var list = visibleProducts();
     var grid = document.getElementById("grid");
+    if (!list.length && MH.dataSource() === "loading") {
+      document.getElementById("result-count").textContent = "Loading products…";
+      return;
+    }
     document.getElementById("result-count").textContent = list.length + (list.length === 1 ? " product" : " products");
     grid.innerHTML = list.length
       ? list.map(card).join("")

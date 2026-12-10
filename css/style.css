@@ -3206,3 +3206,33 @@ button, input, textarea { font: inherit; color: inherit; }
   .order-action-bar #send-order-link.is-processing::before,
   .order-success-screen { animation-duration: 0.01ms !important; }
 }
+
+/* PWA Install Guide Modal (Android & iOS) */
+.pwa-sheet { max-width: 440px; }
+.pwa-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.pwa-sheet-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  box-shadow: 0 8px 20px rgba(42, 24, 16, 0.22);
+  flex: 0 0 auto;
+}
+.pwa-steps {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  display: grid;
+  gap: 10px;
+  color: var(--choc);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.footer-links [data-install-app]:not([hidden])::after {
+  content: " · ";
+  color: inherit;
+  margin-left: 4px;
+}
