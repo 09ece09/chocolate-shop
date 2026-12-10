@@ -29,7 +29,7 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (key) { return key !== CACHE_NAME; }).map(function (key) {
+        keys.filter(function (key) { return key.indexOf("mh-chocolate-") === 0 && key !== CACHE_NAME; }).map(function (key) {
           return caches.delete(key);
         })
       );
