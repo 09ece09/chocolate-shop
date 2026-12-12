@@ -295,7 +295,7 @@
       "id": "p1795856238099",
       "name": "100 Ana",
       "price": 85,
-      "stock": 0,
+      "stock": 10,
       "category": "CHHANA",
       "mrp": 100,
       "packQuantity": 10,
