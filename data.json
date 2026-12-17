@@ -645,7 +645,7 @@
       "id": "p1796823612022",
       "name": "Zoozzy",
       "price": 160,
-      "stock": 0,
+      "stock": 1,
       "category": "Chocolate",
       "mrp": 200,
       "packQuantity": 40,
